@@ -23,12 +23,21 @@
 
 ## الأوامر
 
-<!-- TODO: حدّثها بعد إنشاء المشروع -->
-- التثبيت: `TODO`
-- التشغيل المحلي: `TODO`
-- الاختبارات: `TODO`
-- lint / typecheck: `TODO`
-- ترحيلات قاعدة البيانات: `TODO`
+كلها تعمل من جذر المستودع (يتطلب Node 24+ وpnpm 12 وDocker):
+
+- `pnpm install` — تثبيت الاعتماديات (أول مرة: `Copy-Item apps/api/.env.example apps/api/.env`)
+- `pnpm db:up` — تشغيل PostgreSQL للتطوير (5440) وللاختبار (5441) عبر Docker
+- `pnpm db:migrate` — تطبيق الترحيلات على قاعدة التطوير
+- `pnpm db:rollback` — التراجع عن آخر ترحيل في قاعدة التطوير
+- `pnpm db:new <name>` — إنشاء ملف ترحيل SQL جديد في `db/migrations`
+- `pnpm dev` — تشغيل api (3000) وweb (5173) معاً
+- `pnpm build` — بناء كل الحزم (shared ثم api وweb)
+- `pnpm test` — اختبارات الوحدة (Vitest في api وweb)
+- `pnpm test:integration` — اختبارات التكامل على قاعدة الاختبار الحقيقية (يرحّلها أولاً)
+- `pnpm test:e2e` — اختبار Playwright الشامل (يبني ويرحّل قاعدة الاختبار أولاً)
+- `pnpm lint` — ESLint على كل المستودع (يمنع `any` الصريح)
+- `pnpm typecheck` — فحص TypeScript لكل الحزم
+- `pnpm format` — Prettier يعيد التنسيق (`pnpm format:check` للفحص فقط)
 
 ## قواعد لا تُتجاوز
 
