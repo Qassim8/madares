@@ -1,0 +1,28 @@
+# الاعتماديات والمخرجات
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# ملفات البيئة الحقيقية (الأمثلة .env.example فقط تدخل git)
+.env
+.env.*
+!.env.example
+
+# مخرجات الاختبارات
+playwright-report/
+test-results/
+blob-report/
+
+# نظام التشغيل والمحررات
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# سجلات
+*.log
+npm-debug.log*
+pnpm-debug.log*

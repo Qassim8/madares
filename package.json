@@ -1,0 +1,39 @@
+{
+  "name": "school-platform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "منصة إدارة المدارس (SaaS متعددة المدارس والفروع)",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm build:shared && pnpm -r --parallel dev",
+    "build:shared": "pnpm --filter @school/shared build",
+    "build": "pnpm -r build",
+    "test": "pnpm build:shared && pnpm -r test",
+    "test:integration": "pnpm build:shared && pnpm db:migrate:test && pnpm --filter @school/api test:integration",
+    "test:e2e": "pnpm build && pnpm db:migrate:test && pnpm --filter @school/web test:e2e",
+    "lint": "pnpm build:shared && eslint .",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "dbmate --env-file apps/api/.env --migrations-dir db/migrations --no-dump-schema --wait up",
+    "db:migrate:test": "dbmate --env-file apps/api/.env --env TEST_DATABASE_URL --migrations-dir db/migrations --no-dump-schema --wait up",
+    "db:rollback": "dbmate --env-file apps/api/.env --migrations-dir db/migrations --no-dump-schema rollback",
+    "db:new": "dbmate --migrations-dir db/migrations new"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.4",
+    "dbmate": "^2.38.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
