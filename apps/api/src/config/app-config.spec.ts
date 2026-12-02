@@ -2,7 +2,8 @@ import { ConfigError, loadConfig } from './app-config.js';
 
 const validEnv = {
   WEB_ORIGIN: 'http://localhost:5173',
-  DATABASE_URL: 'postgres://school:school@localhost:5440/school_dev?sslmode=disable',
+  DATABASE_URL: 'postgres://school_app:pw@localhost:5440/school_dev?sslmode=disable',
+  PLATFORM_DATABASE_URL: 'postgres://school_platform:pw@localhost:5440/school_dev?sslmode=disable',
 };
 
 describe('loadConfig', () => {
@@ -30,6 +31,7 @@ describe('loadConfig', () => {
     expect(() => loadConfig({})).toThrow(ConfigError);
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
     expect(() => loadConfig({})).toThrow(/WEB_ORIGIN/);
+    expect(() => loadConfig({})).toThrow(/PLATFORM_DATABASE_URL/);
   });
 
   it('يعامل القيمة الفارغة كأنها غير موجودة', () => {

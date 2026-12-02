@@ -1,16 +1,25 @@
 # بيئة التطوير المحلية: PostgreSQL فقط (Redis يُضاف لاحقاً عند الحاجة).
 # المنافذ 5440/5441 (وليس 5432) كي لا تتعارض مع أي PostgreSQL مثبّت محلياً.
-# بيانات الدخول أدناه للتطوير المحلي فقط، وليست أسراراً.
+# كلمات المرور أدناه للتطوير المحلي وCI فقط، وليست أسراراً.
+#
+# الأدوار (school_owner / school_app / school_platform) يُنشئها db/init/01-roles.sql
+# عند أول تهيئة للحاوية فقط. إن كان لديك volume قديم: docker compose down -v ثم pnpm db:up.
 name: school-platform
+
+# POSTGRES_USER: superuser الحاوية لسكربت التهيئة فقط، لا يستعمله التطبيق ولا الترحيلات.
+x-postgres-env: &postgres-env
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: postgres
+  SCHOOL_OWNER_PASSWORD: school_owner_dev
+  SCHOOL_APP_PASSWORD: school_app_dev
+  SCHOOL_PLATFORM_PASSWORD: school_platform_dev
 
 x-postgres: &postgres
   image: postgres:19-alpine
   restart: unless-stopped
-  environment:
-    POSTGRES_USER: school
-    POSTGRES_PASSWORD: school
   healthcheck:
-    test: ['CMD-SHELL', 'pg_isready -U school -d "$$POSTGRES_DB"']
+    # -h 127.0.0.1: عبر TCP، فلا ينجح أثناء خادم التهيئة المؤقت (يستمع على socket فقط).
+    test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d "$$POSTGRES_DB"']
     interval: 3s
     timeout: 3s
     retries: 20
@@ -19,23 +28,25 @@ services:
   postgres-dev:
     <<: *postgres
     environment:
-      POSTGRES_USER: school
-      POSTGRES_PASSWORD: school
+      <<: *postgres-env
       POSTGRES_DB: school_dev
     ports:
       - '127.0.0.1:5440:5432'
     volumes:
       - pgdata-dev:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
 
   # قاعدة الاختبار منفصلة، وتعيش في الذاكرة (tmpfs): تبدأ نظيفة في كل تشغيل.
+  # CI يشغّل هذه الخدمة نفسها، فالأدوار متطابقة محلياً وفي CI.
   postgres-test:
     <<: *postgres
     environment:
-      POSTGRES_USER: school
-      POSTGRES_PASSWORD: school
+      <<: *postgres-env
       POSTGRES_DB: school_test
     ports:
       - '127.0.0.1:5441:5432'
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     tmpfs:
       - /var/lib/postgresql
 

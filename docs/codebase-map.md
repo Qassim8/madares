@@ -2,75 +2,117 @@
 
 > **الغرض:** أن تبدأ أي جلسة جديدة من هنا بدل استكشاف المستودع كاملاً. اقرأ هذا الملف، ثم افتح فقط الملفات التي تحتاجها المهمة.  
 > **يُحدَّث:** في نهاية كل خطوة، ضمن مرحلة التوثيق. يبقى أقل من 150 سطراً: مؤشرات وأنماط، لا شرح.  
-> **آخر خطوة مكتملة:** 00 الأساس والبيئة (بانتظار المراجعة والـ commit)
+> **آخر خطوة مكتملة:** 01 عزل المدارس (بانتظار المراجعة والـ commit)
 
 ## الحالة
 
-| الخطوة            | الحالة | ملاحظة                                                                                |
-| ----------------- | ------ | ------------------------------------------------------------------------------------- |
-| 00 الأساس والبيئة | منفّذة | api وweb وdb وCI تعمل. لا ميزة أعمال. بانتظار المراجعة (انظر الديون التقنية أدناه)     |
-| 01 فما بعد        | —      | —                                                                                     |
+| الخطوة            | الحالة | ملاحظة                                                                                    |
+| ----------------- | ------ | ----------------------------------------------------------------------------------------- |
+| 00 الأساس والبيئة | منفّذة | api وweb وdb وCI تعمل. لا ميزة أعمال                                                      |
+| 01 عزل المدارس    | منفّذة | أدوار القاعدة، `tenants`، نمط RLS، `withTenant`، الحارس. `docs/features/STEP-01-*.md`     |
+| 02 فما بعد        | —      | —                                                                                         |
 
 ## الهيكل
 
 ```
 package.json            سكربتات الجذر (dev/build/test/lint/db:*) — pnpm workspaces
-pnpm-workspace.yaml     apps/* و packages/* ، وallowBuilds لسكربتات التثبيت
-tsconfig.base.json      strict + noUncheckedIndexedAccess، ترثه كل الحزم
-eslint.config.mjs       ESLint 10 (type-checked) لكل المستودع، no-explicit-any = error
-docker-compose.yml      postgres-dev (5440، volume) و postgres-test (5441، tmpfs)
-.github/workflows/ci.yml  job: verify (lint,format,typecheck,test,integration,build) و job: e2e
-db/migrations/          ترحيلات SQL خام لـ dbmate (الأول: pgcrypto فقط)
+eslint.config.mjs       ESLint 10 (type-checked)، no-explicit-any = error، وحدود الوصول للقاعدة (no-restricted-imports)
+docker-compose.yml      postgres-dev (5440، volume) و postgres-test (5441، tmpfs)، كلاهما يركّب db/init
+.github/workflows/ci.yml  verify وe2e؛ كلاهما يشغّل `docker compose up postgres-test` (الأدوار نفسها)
+db/init/01-roles.sql    إنشاء الأدوار الثلاثة وملكية القاعدة (Docker init عند أول تهيئة فقط)
+db/migrations/          ترحيلات SQL خام لـ dbmate، تعمل بدور school_owner
 packages/shared/src/    api.ts: API_PREFIX وERROR_CODES وApiErrorBody وHealthResponse (يُبنى إلى dist)
 apps/api/src/           (NestJS 12، ESM — الاستيراد النسبي بامتداد .js)
-  main.ts               loadEnvFile ثم loadConfig (يتوقف برسالة واضحة) ثم NestFactory
-  app.module.ts         يجمع الوحدات + AllExceptionsFilter عبر APP_FILTER
-  app.setup.ts          configureApp: logger، بادئة /api، CORS، shutdown hooks (يستعمله main والاختبارات)
-  config/               app-config.ts (zod + AppConfig + ConfigError)، config.module.ts (APP_CONFIG)، load-env-file.ts
-  database/             create-db.ts (Kysely+pg Pool)، database.module.ts (KYSELY + إغلاق الاتصال)، database.types.ts
-  common/               app.exception.ts، error-body.ts (toErrorBody)، all-exceptions.filter.ts، pino-options.ts
+  main.ts / app.module.ts / app.setup.ts   الإقلاع، تجميع الوحدات، الإعداد المشترك مع الاختبارات
+  config/               app-config.ts (zod + AppConfig)، config.module.ts (APP_CONFIG)، load-env-file.ts
+  database/             اتصال school_app — يُصدِّر TenantDatabase وDatabaseHealth فقط
+    tenant-database.ts  withTenant (البوابة الوحيدة لبيانات المدارس)، كشف التداخل بـ AsyncLocalStorage
+    tenant-id.ts        assertTenantId (صيغة uuid) وTenantContextError
+    role-safety.ts      فحص دور الاتصال عند الإقلاع وقبل أول استعلام (RoleSafetyGate)
+    database.types.ts   Database (أنواع الجداول)، TenantTransaction، Tenant
+    create-pool.ts / database.tokens.ts   داخليان: Kysely+pg، ومفتاح APP_KYSELY (غير مُصدَّر)
+  platform/             اتصال school_platform (pool = 2): PlatformModule وPlatformTenantsService. بلا endpoint
+  common/               app.exception.ts، error-body.ts، all-exceptions.filter.ts، pino-options.ts
   modules/health/       controller + service + module — النموذج المرجعي لأي وحدة
-apps/api/test/          setup-env.ts، create-test-app.ts، *.int-spec.ts (تكامل مع قاعدة الاختبار)
-apps/web/src/           (React 19 + Vite 8 + Tailwind 4)
-  main.tsx              QueryClientProvider ثم App
-  app/                  App.tsx (BrowserRouter)، query-client.ts
-  pages/                StatusPage.tsx (الصفحة الوحيدة: حالة /api/health)
-  lib/                  api.ts (fetch + ApiError)، errors.ts (رمز الخطأ ← رسالة عربية)
-  index.css             Tailwind + خط IBM Plex Sans Arabic محلي (@fontsource)
+  architecture.spec.ts  اختبار حدود الاستيراد (platform وDB الخام)
+apps/api/test/          *.int-spec.ts (تكامل)، setup-env.ts، create-test-app.ts
+  support/              db.ts (asApp/asPlatform/asOwner)، tenants.ts (createTenantPair)، isolation-tables.ts، rls-guard.ts
+apps/web/src/           (React 19 + Vite 8 + Tailwind 4) — app/، pages/StatusPage.tsx، lib/api.ts وerrors.ts
 apps/web/e2e/           smoke.spec.ts (Playwright)
 ```
 
 ## الأنماط المعتمدة (اتبعها، لا تخترع بديلاً)
 
-- **وحدة Nest جديدة:** انسخ `modules/health/` (`<name>.module.ts` + `controller` + `service`) وسجّلها في `app.module.ts`. الاستيراد النسبي دائماً بـ `.js`.
-- **الوصول للقاعدة:** `@Inject(KYSELY) private readonly db: Db` (من `database/database.module.ts`). SQL عبر Kysely، لا ORM.
-- **الإعدادات:** `@Inject(APP_CONFIG) config: AppConfig`. متغير جديد = أضفه إلى مخطط zod في `config/app-config.ts` وإلى `.env.example`.
-- **الأخطاء:** `throw new AppException(status, ERROR_CODES.X, 'message')`. رمز جديد = أضفه إلى `ERROR_CODES` في `packages/shared` ثم ترجمته العربية في `web/src/lib/errors.ts`. لا stack trace في الاستجابة أبداً.
+- **وحدة Nest جديدة:** انسخ `modules/health/` وسجّلها في `app.module.ts`. الاستيراد النسبي دائماً بـ `.js`.
+- **الوصول للبيانات:** `@Inject(TenantDatabase) private readonly tenantDb: TenantDatabase` ثم `this.tenantDb.withTenant(tenantId, async (trx) => trx.selectFrom(...)...)`. دوال الأعمال تأخذ `trx: TenantTransaction`. لا شرط `tenant_id` يدوياً للقراءة (RLS تتولاه)، لكن الإدراج يضع `tenant_id` صراحة. لا `withTenant` داخل `withTenant` (يرمي خطأ): مرّر `trx`. Kysely الخام و`pg` ممنوعان خارج `src/database` و`src/platform` (ESLint + `architecture.spec.ts`).
+- **مسار المنصة:** `src/platform` خاص بـ `PlatformModule`. لا يستورد منه أحد إلا `app.module.ts` (لـ `platform.module.js`). دور `school_platform` لا يرى إلا `tenants`.
+- **جدول تابع لمدرسة (كل جدول تشغيلي)** (لا UNIQUE دون `tenant_id`: استعمل `UNIQUE (tenant_id, code)`):
+  ```sql
+  CREATE TABLE students (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id uuid NOT NULL REFERENCES tenants (id),
+    ...,
+    UNIQUE (tenant_id, id)                      -- يمكّن المفاتيح المركبة
+  );
+  SELECT app_enable_tenant_isolation('students'); -- يتحقق من النمط ثم ENABLE+FORCE RLS وسياسة tenant_isolation
+  -- ربط بين جدولين تابعين: مفتاح مركب، فلا يُربط سجل بسجل من مدرسة أخرى
+  -- FOREIGN KEY (tenant_id, student_id) REFERENCES students (tenant_id, id)
+  ```
+  الصلاحيات تأتي تلقائياً (DEFAULT PRIVILEGES: SELECT/INSERT/UPDATE/DELETE لـ `school_app`). **جدول مالي:** أضف `REVOKE DELETE ON <table> FROM school_app;`. `updated_at`: `CREATE TRIGGER ... BEFORE UPDATE ... EXECUTE FUNCTION app_set_updated_at()`. في `down`: `DROP TABLE` يكفي.
+- **جدول عام (بلا tenant_id):** يحتاج قراراً صريحاً في خطة خطوته، ثم إضافته إلى `GLOBAL_TABLES` في `test/support/rls-guard.ts`.
+- **دالة جديدة:** لا EXECUTE لأحد افتراضياً؛ امنحها صراحة. لا `SECURITY DEFINER` (الحارس يرفضه). view جديد: `WITH (security_invoker = true)`.
+- **اختبار عزل لكل جدول جديد:** `const { a, b } = await createTenantPair()` ثم أثبت أن سياق A لا يقرأ ولا يعدّل ولا يحذف سجلات B، وأن INSERT بـ `tenant_id = B` يُرفض (`42501`). المثال الكامل: `test/tenant-isolation.int-spec.ts`.
+- **الإعدادات:** `@Inject(APP_CONFIG) config: AppConfig`. متغير جديد = مخطط zod في `config/app-config.ts` و`.env.example`.
+- **الأخطاء:** `throw new AppException(status, ERROR_CODES.X, 'message')`. رمز جديد = `ERROR_CODES` في `packages/shared` ثم ترجمته في `web/src/lib/errors.ts`. لا stack trace في الاستجابة.
 - **نوع مشترك بين api وweb:** في `packages/shared/src` ثم `pnpm build:shared` (سكربتات الجذر تفعلها تلقائياً).
-- **ترحيل جديد:** `pnpm db:new <name>` ثم اكتب `-- migrate:up` و`-- migrate:down` بـ SQL خام.
-- **اختبار وحدة (api):** `src/**/*.spec.ts` (Vitest، `apps/api/vitest.config.ts`). **تكامل:** `test/*.int-spec.ts` (`vitest.integration.config.ts`، تسلسلي) عبر `createTestApp()`؛ يتصل بـ `TEST_DATABASE_URL` فقط. الدوال العامة (`describe`/`it`/`expect`/`vi`) متاحة بلا استيراد في api.
-- **اختبار web:** `src/**/*.test.tsx` (Vitest + Testing Library، `fetch` عبر `vi.stubGlobal`). **e2e:** `apps/web/e2e/*.spec.ts`.
-- **الواجهة:** خصائص Tailwind المنطقية فقط (`ms-/me-/ps-/pe-/text-start`)، ولا `left/right`. نصوص الواجهة عربية.
-- **منافذ:** api 3000، web 5173 (التطوير)؛ e2e تستعمل 3100 و4173؛ القواعد 5440 و5441.
+- **ترحيل جديد:** `pnpm db:new <name>` ثم `-- migrate:up` و`-- migrate:down` بـ SQL خام. يعمل بدور `school_owner`.
+- **اختبار وحدة (api):** `src/**/*.spec.ts`. **تكامل:** `test/*.int-spec.ts` (تسلسلي)، بأدوار `TEST_DATABASE_URL` (app) و`TEST_PLATFORM_DATABASE_URL` و`TEST_MIGRATION_DATABASE_URL` (DDL الجداول التجريبية فقط). الدوال العامة (`describe`/`it`/`expect`/`vi`) متاحة بلا استيراد.
+- **اختبار web:** `src/**/*.test.tsx` (Vitest + Testing Library). **e2e:** `apps/web/e2e/*.spec.ts`.
+- **الواجهة:** خصائص Tailwind المنطقية فقط (`ms-/me-/ps-/pe-/text-start`). نصوص الواجهة عربية.
+- **منافذ:** api 3000، web 5173؛ e2e 3100 و4173؛ القواعد 5440 و5441.
+
+## أدوار قاعدة البيانات
+
+| الدور             | متغير الاتصال            | الصلاحيات                                                                           |
+| ----------------- | ------------------------ | ----------------------------------------------------------------------------------- |
+| `school_owner`    | `MIGRATION_DATABASE_URL` | يملك القاعدة والجداول. dbmate فقط. NOBYPASSRLS (يخضع لـ FORCE)                      |
+| `school_app`      | `DATABASE_URL`           | CRUD على الجداول التابعة (RLS)، SELECT على `tenants` (صف مدرسته). لا DDL ولا TEMP   |
+| `school_platform` | `PLATFORM_DATABASE_URL`  | `tenants` فقط: SELECT/INSERT وUPDATE(name, status, default_timezone). لا حذف        |
 
 ## الجداول الموجودة
 
-| الجدول | الخطوة | ملاحظة                                                                |
-| ------ | ------ | --------------------------------------------------------------------- |
-| —      | 00     | لا جداول أعمال. ترحيل `20261201000000` يفعّل الامتداد `pgcrypto` فقط. |
+| الجدول    | الخطوة | ملاحظة                                                                                   |
+| --------- | ------ | ---------------------------------------------------------------------------------------- |
+| `tenants` | 01     | عام (بلا tenant_id). RLS: `tenant_self_read` لكل الأدوار، `platform_manage` للمنصة فقط |
+
+## الحارس (`test/rls-guard.int-spec.ts` + `test/support/rls-guard.ts`)
+
+يفحص `pg_catalog` بعد كل الترحيلات ويفشل إذا (القوائم المسموحة كلها فارغة، والإضافة إليها بقرار صريح):
+- **جدول فيه `tenant_id`:** بلا ENABLE أو FORCE أو سياسة عزل قياسية، أو `tenant_id` يقبل NULL أو ليس FK إلى `tenants`، أو بلا `UNIQUE (tenant_id, id)`.
+- **سياسة PERMISSIVE** على جدول تابع لا تطابق النمط تماماً: FOR ALL، TO PUBLIC، وUSING وWITH CHECK كلاهما `(tenant_id = app_current_tenant_id())`. السياسات تُجمع بـ OR، فأي سياسة أخرى توسّع الوصول. RESTRICTIVE مسموحة. الاستثناءات: `PERMISSIVE_POLICY_ALLOWLIST`.
+- **مفتاح أجنبي** من جدول تابع إلى جدول تابع آخر لا يربط `tenant_id` بـ `tenant_id`، لأن فحص المفاتيح الأجنبية لا يخضع لـ RLS. المطلوب: `(tenant_id, x_id) → (tenant_id, id)`.
+- **UNIQUE** (قيد أو فهرس، جزئي أو تعبيري) على جدول تابع لا يتضمن `tenant_id` في أعمدة المفتاح (أعمدة INCLUDE لا تُحسب)، عدا المفتاح الأساسي `(id)`. السبب: يكشف بيانات مدرسة أخرى عبر أخطاء التكرار. الاستثناءات: `UNIQUE_WITHOUT_TENANT_ALLOWLIST`.
+- جدول عام خارج `GLOBAL_TABLES`؛ view بلا `security_invoker` أو materialized view؛ أي دالة `SECURITY DEFINER` في public.
+- CREATE على public أو CREATE/TEMPORARY على القاعدة لـ `school_app`/`school_platform`؛ TRUNCATE/TRIGGER/REFERENCES لهما؛ صلاحية لـ `school_platform` على غير `tenants`.
+
+## فحص الإقلاع (`database/role-safety.ts`)
+
+`DatabaseModule` و`PlatformModule` يفحصان دور `DATABASE_URL` و`PLATFORM_DATABASE_URL` في `onApplicationBootstrap`. الشروط: ليس superuser، وبلا BYPASSRLS، ولا يملك أي جدول في public ولا هو عضو في دور مالكه. الدور المخالف يوقف الإقلاع برسالة واضحة (`main.ts`: exit 1)، فهو يحمي الإنتاج حيث لا تعمل الاختبارات. القاعدة المتوقفة لا توقف الإقلاع (سلوك الخطوة 00)؛ عندها يُؤجَّل الفحص، و`RoleSafetyGate` يمنع أي استعلام (`withTenant`، `ping`، خدمة المنصة) قبل نجاحه.
 
 ## الصلاحيات المعرّفة
 
-لا شيء بعد (المصادقة والصلاحيات في خطوة لاحقة).
+لا شيء بعد (المصادقة والصلاحيات في الخطوة 02).
 
 ## ملاحظات وديون تقنية مؤجلة
 
-- **مستخدم القاعدة مالك:** `school` يُستعمل للترحيل وللتطبيق معاً. الخطوة التي تضيف RLS يجب أن تنشئ دوراً غير مالك للتطبيق (قاعدة العزل في CLAUDE.md).
-- **Vitest في api بلا SWC:** على نهج قالب Nest 12 الرسمي (Vite 8 يتولى الـ decorators، وحقن الاعتماديات يعمل في اختبارات التكامل). Vitest لا يفحص الأنواع، وفحصها في `typecheck`. إن ظهرت مشكلة metadata مستقبلاً (مثل استيراد دائري) تُضاف `unplugin-swc`.
-- **TypeScript مثبّت 6.0.3:** `typescript-eslint` يقبل أقل من 6.1، فلا ترقية إلى 7 قبل دعمه.
-- **Node:** `engines >=24`، وCI على 24. يعمل محلياً على 26.
-- **pnpm:** `allowBuilds` يرفض سكربت `@parcel/watcher` (يكفي الملف الجاهز). غيّره بـ `pnpm approve-builds` عند الحاجة.
+- **ترحيلات البيانات العابرة للمدارس:** `school_owner` بلا BYPASSRLS ويخضع لـ FORCE، فلا يرى صفوف الجداول التابعة دون سياق. أي backfill مستقبلي يحتاج قراراً: ضبط السياق لكل مدرسة داخل الترحيل، أو دور صيانة مستقل بـ BYPASSRLS.
+- **الجداول العامة القادمة** (مثل `currencies` في الخطوة 05) تُضاف إلى `GLOBAL_TABLES` في الحارس بقرار صريح في خطة خطوتها.
+- **volume قديم:** الأدوار تُنشأ عند أول تهيئة فقط. بيئة من قبل الخطوة 01 تحتاج `docker compose down -v` ثم `pnpm db:up` و`pnpm db:migrate`، وتحديث `apps/api/.env` من `.env.example`.
+- **الإنتاج:** شغّل `db/init/01-roles.sql` (أو ما يعادله) بكلمات مرور حقيقية قبل الترحيلات؛ الترحيل يفشل عمداً إن غابت الأدوار.
+- **Vitest في api بلا SWC:** على نهج قالب Nest 12. Vitest لا يفحص الأنواع (فحصها في `typecheck`). عند مشكلة metadata تُضاف `unplugin-swc`.
+- **TypeScript مثبّت 6.0.3:** `typescript-eslint` يقبل أقل من 6.1.
+- **Node:** `engines >=24`، وCI على 24. **pnpm:** `allowBuilds` يرفض `@parcel/watcher`.
 - **PostgreSQL 19** في Docker وCI. تحقق من إصدار الاستضافة قبل الإنتاج.
 - **e2e:** يحتاج `playwright install chromium` أول مرة (أو `PW_CHANNEL=msedge|chrome`).
-- **لم يُضف بعد (خارج الخطوة):** تحقق مدخلات zod كـ pipe، ترويسات أمان (helmet)، إخفاء `X-Powered-By`، مخطط أنواع القاعدة المولّد، Redis، PWA، مكتبة المكونات (الخطوة 03).
-- **قاعدة الاختبار** على tmpfs: تُفرَّغ عند إعادة تشغيل الحاوية، و`test:integration` يرحّلها في كل تشغيل.
+- **لم يُضف بعد:** تحقق مدخلات zod كـ pipe، helmet، إخفاء `X-Powered-By`، أنواع القاعدة المولّدة، Redis، PWA، مكتبة المكونات (الخطوة 03).
+- **قاعدة الاختبار** على tmpfs: تُفرَّغ عند إعادة إنشاء الحاوية، و`test:integration` يرحّلها في كل تشغيل. المدارس التجريبية تبقى بين التشغيلات (slug عشوائي، ولا حذف).
