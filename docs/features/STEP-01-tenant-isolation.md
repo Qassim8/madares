@@ -3,7 +3,7 @@
 > **المرحلة:** P1 (الخطوة 01 في `docs/roadmap.md`)  
 > **الحالة:** منفّذة، بانتظار المراجعة والـ commit  
 > **المتطلبات المغطاة:** 7.1، 7.7، 8.1 (`tenants` فقط)، 13.1 (اختبار عدم تجاوز RLS)  
-> **آخر تحديث:** 2026-12-02
+> **آخر تحديث:** 2026-12-02 (بعد المراجعة)
 
 ## 1. المشكلة والقيمة
 
@@ -56,19 +56,20 @@
 
 ## 8. معايير القبول
 
-- [x] كل اختبارات القسم 6 من البرومبت تنجح، مع الاختبارات السابقة (تكامل 62، وحدة api 24، web 4، e2e 1)
-- [x] التطبيق يعمل بدور `school_app` (مؤكد من `pg_stat_activity`)، والترحيلات بدور `school_owner`
+- [x] كل اختبارات القسم 6 من البرومبت تنجح، مع الاختبارات السابقة (بعد المراجعة: تكامل 78، وحدة api 30، web 4، e2e 1)
+- [x] التطبيق يعمل بدور `school_app` (مؤكد من `pg_stat_activity`)، والترحيلات بدور `school_owner`، ويرفض الإقلاع بأي دور يتجاوز العزل
 - [x] من مستودع نظيف: README كافٍ، وCI يشغّل خدمة compose نفسها بسكربت الأدوار نفسه (لم يُشغَّل CI فعلياً بعد: لا push)
 - [x] lint وformat:check وtypecheck وtest وtest:integration وbuild تنجح
 - [x] مدرسة A لا تقرأ ولا تكتب ولا تحذف سجلات B (على جدول تجريبي يتبع النمط)
 
 ## 9. الاختبارات
 
-- **Unit:** `src/database/tenant-id.spec.ts` (صيغة uuid)، `src/architecture.spec.ts` (لا استيراد من `src/platform` خارج PlatformModule إلا `app.module.ts` ← `platform.module.js`؛ لا `pg` ولا `create-pool` ولا `database.tokens` خارج database/platform).
+- **Unit:** `src/database/tenant-id.spec.ts` (صيغة uuid)، `src/database/role-safety.spec.ts` (البوابة: الحفظ، والرفض الدائم، وإعادة المحاولة عند تعذر الاتصال)، `src/architecture.spec.ts` (لا استيراد من `src/platform` خارج PlatformModule إلا `app.module.ts` ← `platform.module.js`؛ لا `pg` ولا `create-pool` ولا `database.tokens` خارج database/platform).
 - **Integration:**
   - `test/tenant-isolation.int-spec.ts`: SELECT/UPDATE/DELETE/INSERT عبر المدارس، دون سياق، سياق غير صالح، تسرب الاتصال (pool = 1، نفس `pg_backend_pid`)، التراجع، التداخل، المفتاح المركب.
   - `test/db-roles.int-spec.ts`: خصائص الأدوار والملكية، رفض DDL وTEMP و`row_security = off`.
-  - `test/rls-guard.int-spec.ts`: **الحارس** (انظر الخريطة)، مع اختبارات تثبت أنه يكشف المخالفات.
+  - `test/rls-guard.int-spec.ts`: **الحارس** (انظر الخريطة)، مع اختبارات تثبت أنه يكشف المخالفات: سياسة FOR SELECT USING (true)، وسياسة USING صحيح مع WITH CHECK (true)، وسياسة لدور محدد، ومفتاح أجنبي عادي أو مركب خاطئ، وUNIQUE دون tenant_id (قيد، فهرس، تعبيري، INCLUDE)، مع حالات قبول للأنماط الصحيحة وسياسة RESTRICTIVE.
+  - `test/startup-role-check.int-spec.ts`: الإقلاع يُرفض إن كان `DATABASE_URL` أو `PLATFORM_DATABASE_URL` بدور المالك، و`withTenant` بدور المالك يُرفض قبل أي استعلام.
   - `test/platform-tenants.int-spec.ts`: إنشاء المدرسة عبر حقن Nest، قيود slug والمنطقة الزمنية، منع تعديل slug والحذف، منع `school_app`، حجم pool = 2.
 - **مساعدات قابلة لإعادة الاستعمال:** `test/support/tenants.ts` (`createTenantPair()`)، `test/support/db.ts`، `test/support/isolation-tables.ts`.
 
@@ -86,6 +87,9 @@
 | D-04 | `school_owner` بلا BYPASSRLS؛ ترحيلات البيانات العابرة للمدارس تحتاج قراراً لاحقاً | مؤجل (دين تقني في الخريطة) |
 | D-05 | `default_timezone` بلا قيمة افتراضية، ويُتحقق منه مقابل `pg_timezone_names` بـ trigger | قراري، معلن في الخطة |
 | D-06 | CI يشغّل `docker compose up postgres-test` بدل `services:` لتطابق الأدوار | قراري، معلن في الخطة |
+| D-07 | المراجعة: الحارس يفرض المفاتيح الأجنبية المركبة، والسياسات PERMISSIVE القياسية حصراً، ومنع UNIQUE دون tenant_id | قرار المراجعة |
+| D-08 | المراجعة: فحص دور الاتصال عند الإقلاع يوقف التطبيق. القاعدة المتوقفة عند الإقلاع لا توقفه (حفاظاً على سلوك الخطوة 00)، والفحص يُؤجَّل إلى ما قبل أول استعلام | الفحص: قرار المراجعة. سلوك القاعدة المتوقفة: قراري |
+| D-09 | "يملك جداول" يشمل العضوية في دور مالكها (`pg_has_role ... MEMBER`)، لأن العضو يستطيع `SET ROLE` إلى المالك | قراري |
 
 ## 12. سجل التنفيذ
 
@@ -93,9 +97,9 @@
 - [x] التصميم — اعتمده مالك المنتج (الخيار أ + إضافات الحارس والتداخل وslug)
 - [x] التنفيذ
 - [x] التحقق
-- [ ] المراجعة
+- [x] المراجعة (أربعة بنود أُصلحت)
 - [x] التوثيق
 
 **ما أُنجز:** كل ما سبق.
 
-**ما بقي:** مراجعة مالك المنتج، والـ commit، وتشغيل CI فعلياً بعد الـ push.
+**ما بقي:** مراجعة إصلاحات المراجعة، وفتح الـ PR، ونتيجة CI على GitHub.

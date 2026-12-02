@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Tenant } from '../database/database.types.js';
-import { PLATFORM_KYSELY, type PlatformDb } from './platform-db.js';
+import type { RoleSafetyGate } from '../database/role-safety.js';
+import { PLATFORM_KYSELY, PLATFORM_ROLE_GATE, type PlatformDb } from './platform-db.js';
 
 export interface CreateTenantInput {
   name: string;
@@ -17,9 +18,13 @@ export interface CreateTenantInput {
  */
 @Injectable()
 export class PlatformTenantsService {
-  constructor(@Inject(PLATFORM_KYSELY) private readonly db: PlatformDb) {}
+  constructor(
+    @Inject(PLATFORM_KYSELY) private readonly db: PlatformDb,
+    @Inject(PLATFORM_ROLE_GATE) private readonly roleGate: RoleSafetyGate,
+  ) {}
 
   async createTenant(input: CreateTenantInput): Promise<Tenant> {
+    await this.roleGate.ensureSafe();
     return this.db
       .insertInto('tenants')
       .values({ name: input.name, slug: input.slug, default_timezone: input.defaultTimezone })
@@ -28,6 +33,7 @@ export class PlatformTenantsService {
   }
 
   async findBySlug(slug: string): Promise<Tenant | undefined> {
+    await this.roleGate.ensureSafe();
     return this.db.selectFrom('tenants').selectAll().where('slug', '=', slug).executeTakeFirst();
   }
 }

@@ -2,6 +2,8 @@ import type { Kysely } from 'kysely';
 import { Client } from 'pg';
 import { createKysely } from '../../src/database/create-pool.js';
 import type { Database } from '../../src/database/database.types.js';
+import { inspectConnectionRole, RoleSafetyGate } from '../../src/database/role-safety.js';
+import { TenantDatabase } from '../../src/database/tenant-database.js';
 
 /** روابط الأدوار الثلاثة على قاعدة الاختبار (يتحقق منها setup-env.ts). */
 export function testDatabaseUrls(): { app: string; platform: string; owner: string } {
@@ -48,4 +50,12 @@ export function createAppKysely(max = 1): Kysely<Database> {
     max,
     name: 'test-app',
   });
+}
+
+/** TenantDatabase حقيقية فوق Kysely معطاة، ببوابة التحقق من الدور نفسها التي يستعملها التطبيق. */
+export function createTenantDatabase(db: Kysely<Database>): TenantDatabase {
+  return new TenantDatabase(
+    db,
+    new RoleSafetyGate('TEST_DATABASE_URL', () => inspectConnectionRole(db)),
+  );
 }

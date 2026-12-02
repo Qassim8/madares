@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Tenant } from '../../src/database/database.types.js';
+import { inspectConnectionRole, RoleSafetyGate } from '../../src/database/role-safety.js';
 import { createPlatformDb } from '../../src/platform/platform-db.js';
 import {
   PlatformTenantsService,
@@ -23,7 +24,8 @@ export async function withPlatformTenants<T>(
 ): Promise<T> {
   const db = createPlatformDb(testDatabaseUrls().platform);
   try {
-    return await fn(new PlatformTenantsService(db));
+    const gate = new RoleSafetyGate('TEST_PLATFORM_DATABASE_URL', () => inspectConnectionRole(db));
+    return await fn(new PlatformTenantsService(db, gate));
   } finally {
     await db.destroy();
   }

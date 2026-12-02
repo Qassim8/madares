@@ -12,6 +12,9 @@ export type PlatformDb = Kysely<PlatformDatabase>;
 /** مفتاح حقن Kysely المنصة. لا يُصدَّر من PlatformModule. */
 export const PLATFORM_KYSELY = Symbol('PLATFORM_KYSELY');
 
+/** بوابة التحقق من دور اتصال PLATFORM_DATABASE_URL. لا تُصدَّر من PlatformModule. */
+export const PLATFORM_ROLE_GATE = Symbol('PLATFORM_ROLE_GATE');
+
 export function createPlatformDb(connectionString: string): PlatformDb {
   return createKysely<PlatformDatabase>({
     connectionString,

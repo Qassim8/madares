@@ -1,8 +1,8 @@
 import { sql, type Kysely } from 'kysely';
 import type { Database, TenantTransaction } from '../src/database/database.types.js';
-import { TenantDatabase } from '../src/database/tenant-database.js';
+import type { TenantDatabase } from '../src/database/tenant-database.js';
 import { TenantContextError } from '../src/database/tenant-id.js';
-import { createAppKysely } from './support/db.js';
+import { createAppKysely, createTenantDatabase } from './support/db.js';
 import {
   createIsolationTables,
   dropIsolationTables,
@@ -55,7 +55,7 @@ describe('عزل المدارس في قاعدة البيانات (دور school_
     await createIsolationTables();
     tenants = await createTenantPair();
     db = createAppKysely(1);
-    tenantDb = new TenantDatabase(db);
+    tenantDb = createTenantDatabase(db);
 
     itemA = await tenantDb.withTenant(tenants.a.id, (trx) => insertItem(trx, tenants.a.id, 'A-1'));
     itemB = await tenantDb.withTenant(tenants.b.id, (trx) => insertItem(trx, tenants.b.id, 'B-1'));
@@ -217,7 +217,7 @@ describe('عزل المدارس في قاعدة البيانات (دور school_
     });
 
     it('يكشف التداخل حتى عبر نسخة أخرى من الخدمة', async () => {
-      const otherInstance = new TenantDatabase(db);
+      const otherInstance = createTenantDatabase(db);
 
       await expect(
         tenantDb.withTenant(tenants.a.id, () =>

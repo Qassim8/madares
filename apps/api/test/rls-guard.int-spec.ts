@@ -149,12 +149,123 @@ describe('حارس RLS على schema public', () => {
       );
     });
 
-    it('سياسة متساهلة مضافة إلى جدول يتبع النمط', async () => {
-      const violations = await inRolledBackOwnerTx(
-        `CREATE POLICY open_door ON ${ISOLATION_ITEMS} FOR SELECT USING (true)`,
-        findTenantTableViolations,
-      );
-      expect(violations).toContain(`${ISOLATION_ITEMS}: سياسة متساهلة لا تقيّد بالمدرسة`);
+    describe('السياسات: كل PERMISSIVE تطابق النمط تماماً', () => {
+      it('سياسة FOR SELECT USING (true)', async () => {
+        const violations = await inRolledBackOwnerTx(
+          `CREATE POLICY open_door ON ${ISOLATION_ITEMS} FOR SELECT USING (true)`,
+          findTenantTableViolations,
+        );
+        expect(violations).toContain(
+          `${ISOLATION_ITEMS}: سياسة open_door PERMISSIVE لا تطابق النمط: ليست FOR ALL، USING true، WITH CHECK (لا شيء)`,
+        );
+      });
+
+      it('شرط USING صحيح لكن WITH CHECK (true)', async () => {
+        const violations = await inRolledBackOwnerTx(
+          `CREATE POLICY half_open ON ${ISOLATION_ITEMS} FOR ALL TO PUBLIC
+             USING (tenant_id = app_current_tenant_id()) WITH CHECK (true)`,
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([
+          `${ISOLATION_ITEMS}: سياسة half_open PERMISSIVE لا تطابق النمط: WITH CHECK true`,
+        ]);
+      });
+
+      it('التعبير القياسي لكن لدور محدد بدل PUBLIC', async () => {
+        const violations = await inRolledBackOwnerTx(
+          `CREATE POLICY app_only ON ${ISOLATION_ITEMS} FOR ALL TO school_app
+             USING (tenant_id = app_current_tenant_id())
+             WITH CHECK (tenant_id = app_current_tenant_id())`,
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([
+          `${ISOLATION_ITEMS}: سياسة app_only PERMISSIVE لا تطابق النمط: ليست TO PUBLIC`,
+        ]);
+      });
+
+      it('سياسة RESTRICTIVE مسموحة لأنها تضيّق فقط', async () => {
+        const violations = await inRolledBackOwnerTx(
+          `CREATE POLICY narrow ON ${ISOLATION_ITEMS} AS RESTRICTIVE FOR SELECT USING (label <> 'hidden')`,
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([]);
+      });
+    });
+
+    describe('المفاتيح الأجنبية بين جداول تابعة: مركبة بـ tenant_id في الطرفين', () => {
+      const childTable = (fk: string): string => `
+        CREATE TABLE test_guard_child (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenant_id uuid NOT NULL REFERENCES tenants (id),
+          item_id uuid NOT NULL,
+          UNIQUE (tenant_id, id),
+          ${fk}
+        );
+        SELECT app_enable_tenant_isolation('test_guard_child');`;
+
+      it('يلتقط مفتاحاً أجنبياً عادياً (item_id) → (id)', async () => {
+        const violations = await inRolledBackOwnerTx(
+          childTable(
+            `CONSTRAINT test_guard_child_item_fk FOREIGN KEY (item_id) REFERENCES ${ISOLATION_ITEMS} (id)`,
+          ),
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([
+          `test_guard_child: المفتاح الأجنبي test_guard_child_item_fk إلى ${ISOLATION_ITEMS} ليس مركباً بـ (tenant_id, ...) في الطرفين`,
+        ]);
+      });
+
+      it('يلتقط مفتاحاً مركباً لا يربط tenant_id بـ tenant_id', async () => {
+        const violations = await inRolledBackOwnerTx(
+          childTable(
+            `CONSTRAINT test_guard_child_item_fk FOREIGN KEY (item_id, tenant_id)
+               REFERENCES ${ISOLATION_ITEMS} (tenant_id, id)`,
+          ),
+          findTenantTableViolations,
+        );
+        expect(violations).toHaveLength(1);
+      });
+
+      it('يقبل (tenant_id, item_id) → (tenant_id, id)', async () => {
+        const violations = await inRolledBackOwnerTx(
+          childTable(
+            `FOREIGN KEY (tenant_id, item_id) REFERENCES ${ISOLATION_ITEMS} (tenant_id, id)`,
+          ),
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([]);
+      });
+    });
+
+    describe('UNIQUE دون tenant_id', () => {
+      it.each([
+        [
+          'قيد UNIQUE',
+          `ALTER TABLE ${ISOLATION_ITEMS} ADD CONSTRAINT test_guard_label_key UNIQUE (label)`,
+        ],
+        ['فهرس فريد', `CREATE UNIQUE INDEX test_guard_label_key ON ${ISOLATION_ITEMS} (label)`],
+        [
+          'فهرس تعبيري',
+          `CREATE UNIQUE INDEX test_guard_label_key ON ${ISOLATION_ITEMS} (lower(label))`,
+        ],
+        [
+          'tenant_id في INCLUDE فقط',
+          `CREATE UNIQUE INDEX test_guard_label_key ON ${ISOLATION_ITEMS} (label) INCLUDE (tenant_id)`,
+        ],
+      ])('يلتقط %s', async (_label, ddl) => {
+        const violations = await inRolledBackOwnerTx(ddl, findTenantTableViolations);
+        expect(violations).toEqual([
+          `${ISOLATION_ITEMS}: UNIQUE test_guard_label_key لا يتضمن tenant_id`,
+        ]);
+      });
+
+      it('يقبل UNIQUE (tenant_id, label)', async () => {
+        const violations = await inRolledBackOwnerTx(
+          `ALTER TABLE ${ISOLATION_ITEMS} ADD CONSTRAINT test_guard_label_key UNIQUE (tenant_id, label)`,
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([]);
+      });
     });
 
     it('جدول عام غير مُدرج، وview دون security_invoker، ودالة SECURITY DEFINER', async () => {

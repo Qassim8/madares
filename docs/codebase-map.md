@@ -28,6 +28,7 @@ apps/api/src/           (NestJS 12، ESM — الاستيراد النسبي ب�
   database/             اتصال school_app — يُصدِّر TenantDatabase وDatabaseHealth فقط
     tenant-database.ts  withTenant (البوابة الوحيدة لبيانات المدارس)، كشف التداخل بـ AsyncLocalStorage
     tenant-id.ts        assertTenantId (صيغة uuid) وTenantContextError
+    role-safety.ts      فحص دور الاتصال عند الإقلاع وقبل أول استعلام (RoleSafetyGate)
     database.types.ts   Database (أنواع الجداول)، TenantTransaction، Tenant
     create-pool.ts / database.tokens.ts   داخليان: Kysely+pg، ومفتاح APP_KYSELY (غير مُصدَّر)
   platform/             اتصال school_platform (pool = 2): PlatformModule وPlatformTenantsService. بلا endpoint
@@ -45,7 +46,7 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 - **وحدة Nest جديدة:** انسخ `modules/health/` وسجّلها في `app.module.ts`. الاستيراد النسبي دائماً بـ `.js`.
 - **الوصول للبيانات:** `@Inject(TenantDatabase) private readonly tenantDb: TenantDatabase` ثم `this.tenantDb.withTenant(tenantId, async (trx) => trx.selectFrom(...)...)`. دوال الأعمال تأخذ `trx: TenantTransaction`. لا شرط `tenant_id` يدوياً للقراءة (RLS تتولاه)، لكن الإدراج يضع `tenant_id` صراحة. لا `withTenant` داخل `withTenant` (يرمي خطأ): مرّر `trx`. Kysely الخام و`pg` ممنوعان خارج `src/database` و`src/platform` (ESLint + `architecture.spec.ts`).
 - **مسار المنصة:** `src/platform` خاص بـ `PlatformModule`. لا يستورد منه أحد إلا `app.module.ts` (لـ `platform.module.js`). دور `school_platform` لا يرى إلا `tenants`.
-- **جدول تابع لمدرسة (كل جدول تشغيلي):**
+- **جدول تابع لمدرسة (كل جدول تشغيلي)** (لا UNIQUE دون `tenant_id`: استعمل `UNIQUE (tenant_id, code)`):
   ```sql
   CREATE TABLE students (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -84,9 +85,19 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 | --------- | ------ | ---------------------------------------------------------------------------------------- |
 | `tenants` | 01     | عام (بلا tenant_id). RLS: `tenant_self_read` لكل الأدوار، `platform_manage` للمنصة فقط |
 
-## الحارس (`test/rls-guard.int-spec.ts`)
+## الحارس (`test/rls-guard.int-spec.ts` + `test/support/rls-guard.ts`)
 
-يفحص `pg_catalog` بعد كل الترحيلات ويفشل إذا: جدول فيه `tenant_id` بلا ENABLE/FORCE/سياسة عزل أو بسياسة متساهلة أو بلا NOT NULL/FK/UNIQUE (tenant_id, id)؛ جدول عام خارج `GLOBAL_TABLES`؛ view بلا `security_invoker`؛ أي دالة `SECURITY DEFINER` في public (القائمة المسموحة فارغة)؛ CREATE على public أو CREATE/TEMPORARY على القاعدة لـ `school_app`/`school_platform`؛ TRUNCATE/TRIGGER/REFERENCES لهما؛ صلاحية لـ `school_platform` على غير `tenants`.
+يفحص `pg_catalog` بعد كل الترحيلات ويفشل إذا (القوائم المسموحة كلها فارغة، والإضافة إليها بقرار صريح):
+- **جدول فيه `tenant_id`:** بلا ENABLE أو FORCE أو سياسة عزل قياسية، أو `tenant_id` يقبل NULL أو ليس FK إلى `tenants`، أو بلا `UNIQUE (tenant_id, id)`.
+- **سياسة PERMISSIVE** على جدول تابع لا تطابق النمط تماماً: FOR ALL، TO PUBLIC، وUSING وWITH CHECK كلاهما `(tenant_id = app_current_tenant_id())`. السياسات تُجمع بـ OR، فأي سياسة أخرى توسّع الوصول. RESTRICTIVE مسموحة. الاستثناءات: `PERMISSIVE_POLICY_ALLOWLIST`.
+- **مفتاح أجنبي** من جدول تابع إلى جدول تابع آخر لا يربط `tenant_id` بـ `tenant_id`، لأن فحص المفاتيح الأجنبية لا يخضع لـ RLS. المطلوب: `(tenant_id, x_id) → (tenant_id, id)`.
+- **UNIQUE** (قيد أو فهرس، جزئي أو تعبيري) على جدول تابع لا يتضمن `tenant_id` في أعمدة المفتاح (أعمدة INCLUDE لا تُحسب)، عدا المفتاح الأساسي `(id)`. السبب: يكشف بيانات مدرسة أخرى عبر أخطاء التكرار. الاستثناءات: `UNIQUE_WITHOUT_TENANT_ALLOWLIST`.
+- جدول عام خارج `GLOBAL_TABLES`؛ view بلا `security_invoker` أو materialized view؛ أي دالة `SECURITY DEFINER` في public.
+- CREATE على public أو CREATE/TEMPORARY على القاعدة لـ `school_app`/`school_platform`؛ TRUNCATE/TRIGGER/REFERENCES لهما؛ صلاحية لـ `school_platform` على غير `tenants`.
+
+## فحص الإقلاع (`database/role-safety.ts`)
+
+`DatabaseModule` و`PlatformModule` يفحصان دور `DATABASE_URL` و`PLATFORM_DATABASE_URL` في `onApplicationBootstrap`. الشروط: ليس superuser، وبلا BYPASSRLS، ولا يملك أي جدول في public ولا هو عضو في دور مالكه. الدور المخالف يوقف الإقلاع برسالة واضحة (`main.ts`: exit 1)، فهو يحمي الإنتاج حيث لا تعمل الاختبارات. القاعدة المتوقفة لا توقف الإقلاع (سلوك الخطوة 00)؛ عندها يُؤجَّل الفحص، و`RoleSafetyGate` يمنع أي استعلام (`withTenant`، `ping`، خدمة المنصة) قبل نجاحه.
 
 ## الصلاحيات المعرّفة
 

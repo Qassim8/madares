@@ -18,7 +18,13 @@ export async function createTestApp(
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const app = moduleRef.createNestApplication({ bufferLogs: true });
     configureApp(app, loadConfig());
-    await app.init();
+    try {
+      await app.init();
+    } catch (error) {
+      // يُغلق المجمّعات المفتوحة (مثلاً عند رفض الإقلاع بسبب دور غير آمن) ثم يعيد الخطأ.
+      await app.close();
+      throw error;
+    }
     return app;
   } finally {
     for (const key of Object.keys(envOverrides)) {
