@@ -4,6 +4,7 @@ import {
   lastPermissionHolder,
   memberAlreadyExists,
   memberNotFound,
+  ownerMembershipLocked,
   ownerProtected,
   permissionDenied,
   permissionEscalation,
@@ -168,7 +169,10 @@ export class SchoolMembershipAdmin {
     });
   }
 
-  /** AUTH-007: تعطيل العضوية أو تفعيلها. يسري في الطلب التالي (AuthGuard، كما في 02a). */
+  /**
+   * AUTH-007: تعطيل العضوية أو تفعيلها. يسري في الطلب التالي (AuthGuard، كما في 02a).
+   * عضوية المالك لا تُعدَّل من المدرسة ولو بيد مالك آخر (سياسة RESTRICTIVE في القاعدة أيضاً).
+   */
   async setStatus(
     actor: SchoolAdminActor,
     targetUserId: string,
@@ -179,6 +183,7 @@ export class SchoolMembershipAdmin {
     await schoolTransaction(this.authDb, actor.tenantId, async (trx) => {
       const actorPerms = await this.actorPermissions(trx, actor);
       const target = await this.loadManagedTarget(trx, actor, actorPerms, targetUserId);
+      if (target.isOwner) throw ownerMembershipLocked();
       if (target.status === status) return;
 
       await setMembershipStatus(trx, target.membershipId, status);

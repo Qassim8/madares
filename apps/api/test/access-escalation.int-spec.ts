@@ -159,6 +159,20 @@ describe('منع تصعيد الصلاحيات', () => {
         .expect(409);
       expect(codeOf(response)).toBe('RESET_ROUTED_TO_PLATFORM');
     });
+
+    it('عضوية المالك لا تُعطَّل ولا تُفعَّل من المدرسة حتى بيد مالك آخر (نقل الملكية عبر المنصة)', async () => {
+      const owner = await createMember(tenantId, { isOwner: true });
+      const coOwner = await schoolClient(
+        app,
+        await createMember(tenantId, { isOwner: true }),
+        tenantId,
+      );
+      for (const action of ['disable', 'enable']) {
+        const response = await coOwner.post(`/api/users/${owner.id}/${action}`, REASON).expect(403);
+        expect(codeOf(response)).toBe('OWNER_PROTECTED');
+      }
+      await (await schoolClient(app, owner, tenantId)).get('/api/users').expect(200);
+    });
   });
 
   describe('الإجراءات على النفس', () => {

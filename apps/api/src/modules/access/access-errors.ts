@@ -46,6 +46,15 @@ export function ownerProtected(): AppException {
   );
 }
 
+/** عضوية المالك لا تُعدَّل من سياق مدرسة إطلاقاً (ولا بيد مالك آخر): نقل الملكية عبر المنصة. */
+export function ownerMembershipLocked(): AppException {
+  return new AppException(
+    HttpStatus.FORBIDDEN,
+    ERROR_CODES.OWNER_PROTECTED,
+    'An owner membership cannot be changed from a school; ownership changes go through the platform',
+  );
+}
+
 export function selfActionForbidden(): AppException {
   return new AppException(
     HttpStatus.FORBIDDEN,

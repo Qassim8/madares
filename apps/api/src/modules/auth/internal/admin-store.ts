@@ -104,11 +104,14 @@ export async function setMembershipStatus(
   membershipId: string,
   status: MembershipStatus,
 ): Promise<void> {
-  await trx
+  const result = await trx
     .updateTable('school_memberships')
     .set({ status })
     .where('id', '=', membershipId)
-    .executeTakeFirstOrThrow();
+    .executeTakeFirst();
+  if (Number(result.numUpdatedRows) !== 1) {
+    throw new Error('رفضت القاعدة تعديل العضوية رغم موافقة الخدمة: تعارض بين القاعدتين');
+  }
 }
 
 // ─── الأدوار والإسناد ───

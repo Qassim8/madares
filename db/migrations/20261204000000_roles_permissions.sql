@@ -271,6 +271,11 @@ GRANT SELECT, INSERT, DELETE ON TABLE membership_roles TO school_auth;
 
 -- العضويات: تعطيل/تفعيل فقط (سياسة العزل القياسية تقصرها على المدرسة الحالية).
 GRANT UPDATE (status) ON TABLE school_memberships TO school_auth;
+-- عضوية المالك لا يعدّلها school_auth (كل تعديلاته بسياق مدرسة بحكم سياسة العزل)، ولا بيد مالك
+-- آخر. نقل الملكية وتعطيل المالك (04p) يمران بمسار المنصة، ويعرّفان سياستهما صراحة.
+CREATE POLICY auth_owner_membership_locked ON school_memberships
+  AS RESTRICTIVE FOR UPDATE TO school_auth
+  USING (NOT is_owner) WITH CHECK (NOT is_owner);
 
 -- التدقيق داخل المدرسة في معاملة العملية نفسها: إضافة فقط.
 GRANT INSERT ON TABLE audit_logs TO school_auth;
@@ -331,5 +336,6 @@ DROP TABLE IF EXISTS membership_roles, roles;
 DROP FUNCTION IF EXISTS app_seed_default_roles();
 DROP FUNCTION IF EXISTS app_permission_holders(text);
 DROP FUNCTION IF EXISTS app_member_grants(uuid);
+DROP POLICY IF EXISTS auth_owner_membership_locked ON school_memberships;
 DROP POLICY IF EXISTS auth_target_memberships ON school_memberships;
 DROP FUNCTION IF EXISTS app_current_target_user_id();

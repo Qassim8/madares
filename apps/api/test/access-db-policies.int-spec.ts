@@ -147,6 +147,26 @@ describe('سياسات القاعدة للأدوار وإدارة الهوية �
       }
     });
 
+    it('عضوية المالك لا يعدّلها school_auth من سياق مدرسة (RESTRICTIVE)، وعضوية غيره نعم', async () => {
+      const owner = await createTestUser({ memberships: [{ tenantId: tenantA, isOwner: true }] });
+      const member = await createTestUser({ memberships: [{ tenantId: tenantA }] });
+      const disable = (c: Client, userId: string): Promise<number> =>
+        c
+          .query(`UPDATE school_memberships SET status = 'disabled' WHERE user_id = $1`, [userId])
+          .then((result) => result.rowCount ?? 0);
+      const counts = await authProbe(
+        { tenantId: tenantA, userId: owner.id, targetUserId: owner.id },
+        async (c) => ({ owner: await disable(c, owner.id), member: await disable(c, member.id) }),
+      );
+      expect(counts).toEqual({ owner: 0, member: 1 });
+      // ولا ترقية عضو إلى مالك (العمود غير ممنوح أصلاً).
+      await expect(
+        authProbe({ tenantId: tenantA }, (c) =>
+          c.query('UPDATE school_memberships SET is_owner = true WHERE user_id = $1', [member.id]),
+        ),
+      ).rejects.toMatchObject({ code: '42501' });
+    });
+
     it('لا إنشاء مستخدم ولا تغيير بريد أو حالة مدير منصة من سياق مدرسة', async () => {
       const target = await createTestUser({ memberships: [{ tenantId: tenantA }] });
       await expect(
