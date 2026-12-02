@@ -2,8 +2,8 @@
 # المنافذ 5440/5441 (وليس 5432) كي لا تتعارض مع أي PostgreSQL مثبّت محلياً.
 # كلمات المرور أدناه للتطوير المحلي وCI فقط، وليست أسراراً.
 #
-# الأدوار (school_owner / school_app / school_platform) يُنشئها db/init/01-roles.sql
-# عند أول تهيئة للحاوية فقط. إن كان لديك volume قديم: docker compose down -v ثم pnpm db:up.
+# الأدوار (school_owner / school_app / school_platform / school_auth) يُنشئها db/init/01-roles.sql
+# عند أول تهيئة للحاوية فقط. volume قديم ينقصه دور: pnpm db:roles (يضيفه دون حذف البيانات).
 name: school-platform
 
 # POSTGRES_USER: superuser الحاوية لسكربت التهيئة فقط، لا يستعمله التطبيق ولا الترحيلات.
@@ -13,6 +13,7 @@ x-postgres-env: &postgres-env
   SCHOOL_OWNER_PASSWORD: school_owner_dev
   SCHOOL_APP_PASSWORD: school_app_dev
   SCHOOL_PLATFORM_PASSWORD: school_platform_dev
+  SCHOOL_AUTH_PASSWORD: school_auth_dev
 
 x-postgres: &postgres
   image: postgres:19-alpine

@@ -22,7 +22,11 @@
     "db:migrate": "dbmate --env-file apps/api/.env --env MIGRATION_DATABASE_URL --migrations-dir db/migrations --no-dump-schema --wait up",
     "db:migrate:test": "dbmate --env-file apps/api/.env --env TEST_MIGRATION_DATABASE_URL --migrations-dir db/migrations --no-dump-schema --wait up",
     "db:rollback": "dbmate --env-file apps/api/.env --env MIGRATION_DATABASE_URL --migrations-dir db/migrations --no-dump-schema rollback",
-    "db:new": "dbmate --migrations-dir db/migrations new"
+    "db:new": "dbmate --migrations-dir db/migrations new",
+    "db:roles": "docker compose exec -T postgres-dev psql -v ON_ERROR_STOP=1 -U postgres -d school_dev -f /docker-entrypoint-initdb.d/01-roles.sql",
+    "platform:bootstrap": "pnpm build:shared && pnpm --filter @school/api build && node apps/api/dist/cli/main.js bootstrap-platform-admin",
+    "platform:create-school": "pnpm build:shared && pnpm --filter @school/api build && node apps/api/dist/cli/main.js create-school",
+    "platform:reset-admin-password": "pnpm build:shared && pnpm --filter @school/api build && node apps/api/dist/cli/main.js reset-platform-admin-password"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

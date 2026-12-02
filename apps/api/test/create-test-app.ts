@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -7,15 +7,19 @@ import { loadConfig } from '../src/config/app-config.js';
 /**
  * ينشئ التطبيق كاملاً (AppModule + الإعداد نفسه الذي يستعمله main.ts).
  * `envOverrides` تُطبَّق أثناء البناء فقط ثم تُسترجع القيم الأصلية.
+ * `extraModules`: وحدات اختبار فقط (مثل controller يقرأ tenantId من الجلسة)، لا تدخل src.
  */
 export async function createTestApp(
   envOverrides: Record<string, string> = {},
+  extraModules: Type[] = [],
 ): Promise<INestApplication> {
   const original = { ...process.env };
   Object.assign(process.env, envOverrides);
 
   try {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule, ...extraModules],
+    }).compile();
     const app = moduleRef.createNestApplication({ bufferLogs: true });
     configureApp(app, loadConfig());
     try {

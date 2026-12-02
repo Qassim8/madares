@@ -12,6 +12,8 @@ const DEFAULT_TEST_URLS = {
     'postgres://school_app:school_app_dev@localhost:5441/school_test?sslmode=disable',
   TEST_PLATFORM_DATABASE_URL:
     'postgres://school_platform:school_platform_dev@localhost:5441/school_test?sslmode=disable',
+  TEST_AUTH_DATABASE_URL:
+    'postgres://school_auth:school_auth_dev@localhost:5441/school_test?sslmode=disable',
 } as const;
 
 function resolveTestUrl(name: keyof typeof DEFAULT_TEST_URLS): string {
@@ -59,6 +61,7 @@ export default defineConfig({
         WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
         DATABASE_URL: resolveTestUrl('TEST_DATABASE_URL'),
         PLATFORM_DATABASE_URL: resolveTestUrl('TEST_PLATFORM_DATABASE_URL'),
+        AUTH_DATABASE_URL: resolveTestUrl('TEST_AUTH_DATABASE_URL'),
       },
     },
     {

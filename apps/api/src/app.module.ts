@@ -6,6 +6,7 @@ import { createPinoOptions } from './common/pino-options.js';
 import { type AppConfig } from './config/app-config.js';
 import { APP_CONFIG, ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 
@@ -18,6 +19,7 @@ import { PlatformModule } from './platform/platform.module.js';
     }),
     DatabaseModule,
     PlatformModule,
+    AuthModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],

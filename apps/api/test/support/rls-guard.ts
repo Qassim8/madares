@@ -3,20 +3,44 @@ import type { Client } from 'pg';
 /**
  * الجداول العامة (بلا tenant_id) المسموحة في schema public.
  * أي جدول عام جديد (مثل currencies في الخطوة 05) يُضاف هنا بقرار صريح مكتوب في خطة خطوته.
+ * الخطوة 02a (docs/features/STEP-02a-identity-sessions.md، القرار أ): جداول الهوية تُقرأ قبل اختيار
+ * المدرسة، فهي عامة، ويصل إليها school_auth وحده (school_app بلا أي صلاحية؛ يتحقق منه الحارس).
  */
-export const GLOBAL_TABLES: readonly string[] = ['schema_migrations', 'tenants'];
+export const GLOBAL_TABLES: readonly string[] = [
+  'schema_migrations',
+  'tenants',
+  'users',
+  'sessions',
+  'password_reset_requests',
+  'auth_audit_logs',
+  'auth_rate_limits',
+];
+
+/** جداول الهوية العامة: لا صلاحية لـ school_app عليها إطلاقاً (الخطوة 02a). */
+export const AUTH_ONLY_TABLES: readonly string[] = [
+  'users',
+  'sessions',
+  'password_reset_requests',
+  'auth_audit_logs',
+  'auth_rate_limits',
+];
 
 /** دوال SECURITY DEFINER المسموحة في public. فارغة: أي دالة كهذه تحتاج قراراً صريحاً. */
 export const SECURITY_DEFINER_ALLOWLIST: readonly string[] = [];
 
 /** أدوار التشغيل التي لا يجوز أن تملك DDL أو تتجاوز RLS. */
-export const RUNTIME_ROLES = ['school_app', 'school_platform'] as const;
+export const RUNTIME_ROLES = ['school_app', 'school_platform', 'school_auth'] as const;
 
 /**
- * سياسات PERMISSIVE مستثناة من القاعدة الصارمة، بصيغة 'table.policy'. فارغة: أي استثناء يحتاج قراراً صريحاً.
+ * سياسات PERMISSIVE مستثناة من القاعدة الصارمة، بصيغة 'table.policy'. أي استثناء يحتاج قراراً صريحاً.
  * (سياسات RESTRICTIVE مسموحة دائماً لأنها تضيّق فقط.)
+ * - school_memberships.auth_user_memberships (الخطوة 02a): FOR SELECT، لـ school_auth وحده، ومقيدة
+ *   بـ app.user_id: مسار الدخول يقرأ عضويات مستخدم واحد عبر المدارس قبل اختيار المدرسة.
+ *   الحارس يتحقق من شكلها بالضبط (rls-guard.int-spec.ts).
  */
-export const PERMISSIVE_POLICY_ALLOWLIST: readonly string[] = [];
+export const PERMISSIVE_POLICY_ALLOWLIST: readonly string[] = [
+  'school_memberships.auth_user_memberships',
+];
 
 /**
  * قيود/فهارس UNIQUE على جداول تابعة لمدرسة لا تتضمن tenant_id، بصيغة 'table.index'. فارغة:

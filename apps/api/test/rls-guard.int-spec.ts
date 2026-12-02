@@ -6,6 +6,7 @@ import {
   ISOLATION_ITEMS,
 } from './support/isolation-tables.js';
 import {
+  AUTH_ONLY_TABLES,
   findTenantTableViolations,
   findUnlistedGlobalTables,
   findUnlistedSecurityDefinerFunctions,
@@ -102,6 +103,108 @@ describe('حارس RLS على schema public', () => {
       return rows.map((row) => row.table_name);
     });
     expect(tables).toEqual([]);
+  });
+
+  /** صلاحيات دور على كل جداول public، بصيغة 'table:PRIV' (يشمل صلاحيات الأعمدة). */
+  async function privilegesOf(role: string): Promise<string[]> {
+    return asApp(async (client) => {
+      const { rows } = await client.query<{ grant: string }>(
+        `SELECT c.relname || ':' || p.priv AS grant
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS p(priv)
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+           -- has_any_column_privilege يشمل صلاحية الجدول كاملاً، ولا يقبل DELETE (لا أعمدة له).
+           AND CASE WHEN p.priv = 'DELETE' THEN has_table_privilege($1, c.oid, p.priv)
+                    ELSE has_any_column_privilege($1, c.oid, p.priv) END
+         ORDER BY 1`,
+        [role],
+      );
+      return rows.map((row) => row.grant);
+    });
+  }
+
+  it('school_app: لا أي صلاحية على جداول الهوية العامة، وقراءة فقط للعضويات، وإضافة فقط للتدقيق', async () => {
+    const grants = await privilegesOf('school_app');
+    for (const table of AUTH_ONLY_TABLES) {
+      expect(grants.filter((g) => g.startsWith(`${table}:`))).toEqual([]);
+    }
+    expect(grants.filter((g) => g.startsWith('school_memberships:'))).toEqual([
+      'school_memberships:SELECT',
+    ]);
+    expect(grants.filter((g) => g.startsWith('audit_logs:'))).toEqual(['audit_logs:INSERT']);
+    expect(grants.filter((g) => g.startsWith('tenants:'))).toEqual(['tenants:SELECT']);
+  });
+
+  it('school_auth: الصلاحيات المعتمدة بالضبط (لا DELETE، والتدقيق إضافة فقط)', async () => {
+    expect(await privilegesOf('school_auth')).toEqual([
+      'auth_audit_logs:INSERT',
+      'auth_rate_limits:INSERT',
+      'auth_rate_limits:SELECT',
+      'auth_rate_limits:UPDATE',
+      'password_reset_requests:INSERT',
+      'password_reset_requests:SELECT',
+      'password_reset_requests:UPDATE',
+      'school_memberships:INSERT',
+      'school_memberships:SELECT',
+      'sessions:INSERT',
+      'sessions:SELECT',
+      'sessions:UPDATE',
+      'tenants:SELECT',
+      'users:INSERT',
+      'users:SELECT',
+      'users:UPDATE',
+    ]);
+
+    // UPDATE على أعمدة محددة فقط.
+    const updatable = await asApp(async (client) => {
+      const { rows } = await client.query<{ col: string }>(
+        `SELECT c.relname || '.' || a.attname AS col
+         FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+         WHERE c.relname IN ('users', 'sessions', 'password_reset_requests')
+           AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('school_auth', c.oid, a.attnum, 'UPDATE')
+         ORDER BY 1`,
+      );
+      return rows.map((row) => row.col);
+    });
+    expect(updatable).toEqual([
+      'password_reset_requests.status',
+      'sessions.last_seen_at',
+      'sessions.revoke_reason',
+      'sessions.revoked_at',
+      'sessions.selected_tenant_id',
+      'users.failed_login_count',
+      'users.full_name',
+      'users.last_login_at',
+      'users.locked_until',
+      'users.must_change_password',
+      'users.password_changed_at',
+      'users.password_hash',
+      'users.temp_password_expires_at',
+    ]);
+  });
+
+  it('استثناء auth_user_memberships بشكله المعتمد بالضبط', async () => {
+    const policy = await asApp(async (client) => {
+      const { rows } = await client.query<Record<string, unknown>>(
+        `SELECT p.polcmd::text AS cmd, p.polpermissive AS permissive,
+                array(SELECT rolname FROM pg_roles WHERE oid = ANY (p.polroles))::text[] AS roles,
+                pg_get_expr(p.polqual, p.polrelid) AS using_expr,
+                pg_get_expr(p.polwithcheck, p.polrelid) AS check_expr
+         FROM pg_policy p
+         WHERE p.polrelid = 'public.school_memberships'::regclass
+           AND p.polname = 'auth_user_memberships'`,
+      );
+      return rows[0];
+    });
+    expect(policy).toEqual({
+      cmd: 'r',
+      permissive: true,
+      roles: ['school_auth'],
+      using_expr: '(user_id = app_current_user_id())',
+      check_expr: null,
+    });
   });
 
   it('school_platform: لا صلاحية له على أي جدول غير tenants', async () => {
