@@ -1,0 +1,43 @@
+# بيئة التطوير المحلية: PostgreSQL فقط (Redis يُضاف لاحقاً عند الحاجة).
+# المنافذ 5440/5441 (وليس 5432) كي لا تتعارض مع أي PostgreSQL مثبّت محلياً.
+# بيانات الدخول أدناه للتطوير المحلي فقط، وليست أسراراً.
+name: school-platform
+
+x-postgres: &postgres
+  image: postgres:19-alpine
+  restart: unless-stopped
+  environment:
+    POSTGRES_USER: school
+    POSTGRES_PASSWORD: school
+  healthcheck:
+    test: ['CMD-SHELL', 'pg_isready -U school -d "$$POSTGRES_DB"']
+    interval: 3s
+    timeout: 3s
+    retries: 20
+
+services:
+  postgres-dev:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: school
+      POSTGRES_PASSWORD: school
+      POSTGRES_DB: school_dev
+    ports:
+      - '127.0.0.1:5440:5432'
+    volumes:
+      - pgdata-dev:/var/lib/postgresql
+
+  # قاعدة الاختبار منفصلة، وتعيش في الذاكرة (tmpfs): تبدأ نظيفة في كل تشغيل.
+  postgres-test:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: school
+      POSTGRES_PASSWORD: school
+      POSTGRES_DB: school_test
+    ports:
+      - '127.0.0.1:5441:5432'
+    tmpfs:
+      - /var/lib/postgresql
+
+volumes:
+  pgdata-dev:
