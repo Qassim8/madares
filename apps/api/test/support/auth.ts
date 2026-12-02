@@ -211,6 +211,29 @@ export class TestClient {
     return body === undefined ? req : req.send(body);
   }
 
+  put(path: string, body?: object): request.Test {
+    const req = this.agent
+      .put(path)
+      .set('X-Forwarded-For', this.ip)
+      .set(CSRF_HEADER, CSRF_HEADER_VALUE);
+    return body === undefined ? req : req.send(body);
+  }
+
+  patch(path: string, body?: object): request.Test {
+    const req = this.agent
+      .patch(path)
+      .set('X-Forwarded-For', this.ip)
+      .set(CSRF_HEADER, CSRF_HEADER_VALUE);
+    return body === undefined ? req : req.send(body);
+  }
+
+  delete(path: string): request.Test {
+    return this.agent
+      .delete(path)
+      .set('X-Forwarded-For', this.ip)
+      .set(CSRF_HEADER, CSRF_HEADER_VALUE);
+  }
+
   login(email: string, password: string): request.Test {
     return this.post('/api/auth/login', { email, password });
   }

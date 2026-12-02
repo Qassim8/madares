@@ -20,6 +20,24 @@ export const ERROR_CODES = {
   SCHOOL_NOT_SELECTED: 'SCHOOL_NOT_SELECTED',
   SCHOOL_ACCESS_DENIED: 'SCHOOL_ACCESS_DENIED',
   CSRF_REJECTED: 'CSRF_REJECTED',
+  // الأدوار والصلاحيات وإدارة المستخدمين (الخطوة 02b)
+  PERMISSION_DENIED: 'PERMISSION_DENIED',
+  PLATFORM_ADMIN_REQUIRED: 'PLATFORM_ADMIN_REQUIRED',
+  /** منح أو إدارة ما يتجاوز صلاحيات المنفذ نفسه. */
+  PERMISSION_ESCALATION: 'PERMISSION_ESCALATION',
+  /** عضوية المالك لا يعدّلها إلا مالك. */
+  OWNER_PROTECTED: 'OWNER_PROTECTED',
+  SELF_ACTION_FORBIDDEN: 'SELF_ACTION_FORBIDDEN',
+  /** آخر من يملك users.manage أو roles.manage (بجانب المالك) لا يزيلها عن نفسه. */
+  LAST_PERMISSION_HOLDER: 'LAST_PERMISSION_HOLDER',
+  MEMBER_ALREADY_EXISTS: 'MEMBER_ALREADY_EXISTS',
+  ROLE_NOT_FOUND: 'ROLE_NOT_FOUND',
+  ROLE_NAME_TAKEN: 'ROLE_NAME_TAKEN',
+  ROLE_IN_USE: 'ROLE_IN_USE',
+  SYSTEM_ROLE_PROTECTED: 'SYSTEM_ROLE_PROTECTED',
+  /** إعادة التعيين ليست لهذه المدرسة (عضويات أخرى، مالك، مدير منصة): تُعالج عبر المنصة. */
+  RESET_ROUTED_TO_PLATFORM: 'RESET_ROUTED_TO_PLATFORM',
+  RESET_REQUEST_NOT_OPEN: 'RESET_REQUEST_NOT_OPEN',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

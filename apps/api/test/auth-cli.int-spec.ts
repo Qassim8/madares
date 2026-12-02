@@ -1,5 +1,6 @@
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { DEFAULT_ROLES } from '@school/shared';
 import { CliModule } from '../src/cli/cli.module.js';
 import {
   AuthAdminError,
@@ -9,7 +10,7 @@ import {
 } from '../src/cli/commands.js';
 import { createTestApp } from './create-test-app.js';
 import { auditEventsFor, createTestUser, TestClient, uniqueEmail } from './support/auth.js';
-import { asOwner } from './support/db.js';
+import { asApp, asOwner } from './support/db.js';
 import { uniqueSlug } from './support/tenants.js';
 
 function tempPasswordOf(lines: string[]): string {
@@ -93,6 +94,17 @@ describe('أوامر التهيئة الأولى (CLI)', () => {
     expect(me.mustChangePassword).toBe(true);
     expect(me.schools).toHaveLength(1);
     expect(me.schools[0]).toMatchObject({ name: 'مدرسة الأمر', isOwner: true });
+    // 02b: المدرسة الجديدة تُنشأ بأدوارها الافتراضية الستة.
+    const systemRoles = await asApp(async (c) => {
+      await c.query('BEGIN');
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [me.schools[0]?.id]);
+      const { rows } = await c.query<{ system_key: string }>(
+        'SELECT system_key FROM roles WHERE system_key IS NOT NULL ORDER BY system_key',
+      );
+      await c.query('ROLLBACK');
+      return rows.map((r) => r.system_key);
+    });
+    expect(systemRoles).toEqual(DEFAULT_ROLES.map((r) => r.systemKey).sort());
     expect((await auditEventsFor(me.user.id)).map((e) => e.event)).toEqual([
       'school_owner_created',
       'login_succeeded',

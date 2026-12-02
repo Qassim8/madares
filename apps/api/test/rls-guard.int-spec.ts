@@ -134,19 +134,45 @@ describe('حارس RLS على schema public', () => {
     ]);
     expect(grants.filter((g) => g.startsWith('audit_logs:'))).toEqual(['audit_logs:INSERT']);
     expect(grants.filter((g) => g.startsWith('tenants:'))).toEqual(['tenants:SELECT']);
+    // 02b: كاتب membership_roles الوحيد هو school_auth.
+    expect(grants.filter((g) => g.startsWith('membership_roles:'))).toEqual([
+      'membership_roles:SELECT',
+    ]);
+    expect(grants.filter((g) => g.startsWith('roles:'))).toEqual([
+      'roles:DELETE',
+      'roles:INSERT',
+      'roles:SELECT',
+      'roles:UPDATE',
+    ]);
+    const roleColumns = await asApp(async (client) => {
+      const { rows } = await client.query<{ col: string }>(
+        `SELECT a.attname AS col FROM pg_attribute a
+         WHERE a.attrelid = 'public.roles'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+           AND has_column_privilege('school_app', a.attrelid, a.attnum, 'UPDATE')
+         ORDER BY 1`,
+      );
+      return rows.map((row) => row.col);
+    });
+    expect(roleColumns).toEqual(['description', 'name', 'permissions']);
   });
 
-  it('school_auth: الصلاحيات المعتمدة بالضبط (لا DELETE، والتدقيق إضافة فقط)', async () => {
+  it('school_auth: الصلاحيات المعتمدة بالضبط (DELETE على membership_roles وحده، والتدقيق إضافة فقط)', async () => {
     expect(await privilegesOf('school_auth')).toEqual([
+      'audit_logs:INSERT',
       'auth_audit_logs:INSERT',
       'auth_rate_limits:INSERT',
       'auth_rate_limits:SELECT',
       'auth_rate_limits:UPDATE',
+      'membership_roles:DELETE',
+      'membership_roles:INSERT',
+      'membership_roles:SELECT',
       'password_reset_requests:INSERT',
       'password_reset_requests:SELECT',
       'password_reset_requests:UPDATE',
+      'roles:SELECT',
       'school_memberships:INSERT',
       'school_memberships:SELECT',
+      'school_memberships:UPDATE',
       'sessions:INSERT',
       'sessions:SELECT',
       'sessions:UPDATE',
@@ -161,7 +187,7 @@ describe('حارس RLS على schema public', () => {
       const { rows } = await client.query<{ col: string }>(
         `SELECT c.relname || '.' || a.attname AS col
          FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
-         WHERE c.relname IN ('users', 'sessions', 'password_reset_requests')
+         WHERE c.relname IN ('users', 'sessions', 'password_reset_requests', 'school_memberships')
            AND a.attnum > 0 AND NOT a.attisdropped
            AND has_column_privilege('school_auth', c.oid, a.attnum, 'UPDATE')
          ORDER BY 1`,
@@ -169,7 +195,12 @@ describe('حارس RLS على schema public', () => {
       return rows.map((row) => row.col);
     });
     expect(updatable).toEqual([
+      'password_reset_requests.resolved_at',
+      'password_reset_requests.resolved_by_user_id',
+      'password_reset_requests.routed_to',
       'password_reset_requests.status',
+      'password_reset_requests.target_tenant_id',
+      'school_memberships.status',
       'sessions.last_seen_at',
       'sessions.revoke_reason',
       'sessions.revoked_at',
@@ -183,6 +214,28 @@ describe('حارس RLS على schema public', () => {
       'users.password_hash',
       'users.temp_password_expires_at',
     ]);
+  });
+
+  it('استثناء auth_target_memberships (02b) بشكله المعتمد بالضبط', async () => {
+    const policy = await asApp(async (client) => {
+      const { rows } = await client.query<Record<string, unknown>>(
+        `SELECT p.polcmd::text AS cmd, p.polpermissive AS permissive,
+                array(SELECT rolname FROM pg_roles WHERE oid = ANY (p.polroles))::text[] AS roles,
+                pg_get_expr(p.polqual, p.polrelid) AS using_expr,
+                pg_get_expr(p.polwithcheck, p.polrelid) AS check_expr
+         FROM pg_policy p
+         WHERE p.polrelid = 'public.school_memberships'::regclass
+           AND p.polname = 'auth_target_memberships'`,
+      );
+      return rows[0];
+    });
+    expect(policy).toEqual({
+      cmd: 'r',
+      permissive: true,
+      roles: ['school_auth'],
+      using_expr: '(user_id = app_current_target_user_id())',
+      check_expr: null,
+    });
   });
 
   it('استثناء auth_user_memberships بشكله المعتمد بالضبط', async () => {

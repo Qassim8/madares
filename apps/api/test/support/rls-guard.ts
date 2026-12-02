@@ -37,9 +37,12 @@ export const RUNTIME_ROLES = ['school_app', 'school_platform', 'school_auth'] as
  * - school_memberships.auth_user_memberships (الخطوة 02a): FOR SELECT، لـ school_auth وحده، ومقيدة
  *   بـ app.user_id: مسار الدخول يقرأ عضويات مستخدم واحد عبر المدارس قبل اختيار المدرسة.
  *   الحارس يتحقق من شكلها بالضبط (rls-guard.int-spec.ts).
+ * - school_memberships.auth_target_memberships (الخطوة 02b): مثلها بالضبط لكن بـ app.target_user_id
+ *   (المستخدم المستهدف بعملية إدارية): حساب توجيه إعادة التعيين على كل عضوياته لحظة التنفيذ.
  */
 export const PERMISSIVE_POLICY_ALLOWLIST: readonly string[] = [
   'school_memberships.auth_user_memberships',
+  'school_memberships.auth_target_memberships',
 ];
 
 /**
