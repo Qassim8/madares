@@ -2,7 +2,7 @@
 
 > **الغرض:** أن تبدأ أي جلسة جديدة من هنا بدل استكشاف المستودع كاملاً. اقرأ هذا الملف، ثم افتح فقط الملفات التي تحتاجها المهمة.  
 > **يُحدَّث:** في نهاية كل خطوة، ضمن مرحلة التوثيق. يبقى أقل من 150 سطراً: مؤشرات وأنماط، لا شرح.  
-> **آخر خطوة مكتملة:** 02a الهوية والجلسات (بانتظار المراجعة والدمج)
+> **آخر خطوة مكتملة:** 02b الأدوار والصلاحيات وإدارة المستخدمين (بانتظار المراجعة والدمج)
 
 ## الحالة
 
@@ -11,7 +11,8 @@
 | 00 الأساس والبيئة | منفّذة | api وweb وdb وCI تعمل. لا ميزة أعمال                                                      |
 | 01 عزل المدارس    | منفّذة | أدوار القاعدة، `tenants`، نمط RLS، `withTenant`، الحارس. `docs/features/STEP-01-*.md`     |
 | 02a الهوية والجلسات | منفّذة | `school_auth`، المستخدمون والعضويات والجلسات، الدخول، Guard عام، CLI. `docs/features/STEP-02a-*.md` |
-| 02b فما بعد       | —      | —                                                                                         |
+| 02b الأدوار والمستخدمون | منفّذة | الكتالوج، `roles`/`membership_roles`، `@RequirePermission`، منع التصعيد، المستخدمون، معالجة طلبات الاستعادة. `docs/features/STEP-02b-*.md` |
+| 03 فما بعد        | —      | —                                                                                         |
 
 ## الهيكل
 
@@ -22,7 +23,7 @@ docker-compose.yml      postgres-dev (5440، volume) و postgres-test (5441، tm
 .github/workflows/ci.yml  verify وe2e؛ كلاهما يشغّل `docker compose up postgres-test` (الأدوار نفسها)
 db/init/01-roles.sql    إنشاء الأدوار الأربعة وملكية القاعدة (Docker init عند أول تهيئة فقط)
 db/migrations/          ترحيلات SQL خام لـ dbmate، تعمل بدور school_owner
-packages/shared/src/    api.ts: API_PREFIX وERROR_CODES وApiErrorBody وHealthResponse (يُبنى إلى dist)
+packages/shared/src/    api.ts (ERROR_CODES...)، permissions.ts (الكتالوج وDEFAULT_ROLES)، iam.ts (أنواع المستخدمين والأدوار)
 apps/api/src/           (NestJS 12، ESM — الاستيراد النسبي بامتداد .js)
   main.ts / app.module.ts / app.setup.ts   الإقلاع، تجميع الوحدات، الإعداد المشترك مع الاختبارات
   config/               app-config.ts (zod + AppConfig)، config.module.ts (APP_CONFIG)، load-env-file.ts
@@ -34,16 +35,20 @@ apps/api/src/           (NestJS 12، ESM — الاستيراد النسبي ب�
     create-pool.ts / database.tokens.ts   داخليان: Kysely+pg، ومفتاح APP_KYSELY (غير مُصدَّر)
   platform/             اتصال school_platform (pool = 2): PlatformModule وPlatformTenantsService. بلا endpoint
   common/               app.exception.ts، error-body.ts، all-exceptions.filter.ts، pino-options.ts
-  common/zod-validation.pipe.ts   ZodValidationPipe (VALIDATION_FAILED)
+  common/zod-validation.pipe.ts   ZodValidationPipe (VALIDATION_FAILED)؛ request-schemas.ts (reason، reasonBody)
   modules/health/       controller + service + module — النموذج المرجعي لأي وحدة
   modules/auth/         AuthModule (@Global): CsrfGuard ثم AuthGuard كـ APP_GUARD، controller، الخدمات
     auth.decorators.ts  @Public، @AllowDuringPasswordChange، @CurrentAuth، @CurrentTenantId — المُصدَّر للوحدات
     internal/           auth-db.ts (دور school_auth) وauth-store.ts (الاستعلامات) — خاص بـ modules/auth
     crypto/             argon2id، سياسة كلمة المرور، الكلمة المؤقتة، رمز الجلسة
+    school-*.ts / platform-*.ts   (02b) إدارة العضويات وكلمات المرور بسياق مدرسة أو منصة؛ internal/admin-store.ts
+  modules/access/       AccessModule (@Global): الحارسان، PermissionService، المزخرفات، RolesService/controller، DefaultRolesService
+  modules/users/        UsersController وSchoolResetRequestsController (نقاط المدرسة فوق خدمات AuthModule)
+  modules/audit/        audit-log.ts: writeAuditLog/auditRow لـ audit_logs
   cli/                  main.ts + commands.ts: bootstrap، create-school، reset-platform-admin-password
   architecture.spec.ts  اختبار حدود الاستيراد (platform وDB الخام وauth/internal وcli)
 apps/api/test/          *.int-spec.ts (تكامل)، setup-env.ts، create-test-app.ts
-  support/              db.ts (asApp/asPlatform/asOwner/asAuth)، auth.ts (createTestUser، TestClient)، tenant-probe.ts، tenants.ts (createTenantPair)، isolation-tables.ts، rls-guard.ts
+  support/              db.ts (asApp/asPlatform/asOwner/asAuth)، auth.ts (createTestUser، TestClient)، tenant-probe.ts، tenants.ts (createTenantPair)، isolation-tables.ts، rls-guard.ts، rbac.ts (createMember بصلاحيات، schoolClient، createRole)، routes.ts
 apps/web/src/           (React 19 + Vite 8 + Tailwind 4) — app/، pages/StatusPage.tsx، lib/api.ts وerrors.ts
 apps/web/e2e/           smoke.spec.ts (Playwright)
 ```
@@ -52,8 +57,11 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 
 - **وحدة Nest جديدة:** انسخ `modules/health/` وسجّلها في `app.module.ts`. الاستيراد النسبي دائماً بـ `.js`.
 - **الوصول للبيانات:** `@Inject(TenantDatabase) private readonly tenantDb: TenantDatabase` ثم `this.tenantDb.withTenant(tenantId, async (trx) => trx.selectFrom(...)...)`. دوال الأعمال تأخذ `trx: TenantTransaction`. لا شرط `tenant_id` يدوياً للقراءة (RLS تتولاه)، لكن الإدراج يضع `tenant_id` صراحة. لا `withTenant` داخل `withTenant` (يرمي خطأ): مرّر `trx`. Kysely الخام و`pg` ممنوعان خارج `src/database` و`src/platform` (ESLint + `architecture.spec.ts`).
-- **نقطة نهاية جديدة:** محمية افتراضياً (AuthGuard عام). `tenantId` من الجلسة فقط: `list(@CurrentTenantId() tenantId: string) { return this.tenantDb.withTenant(tenantId, …) }` (يرمي 403 `SCHOOL_NOT_SELECTED` إن لم تُختر مدرسة). لا `tenantId` من body/query/params. `@Public()` استثناء نادر، ويُضاف إلى `PUBLIC_ROUTES` في `test/auth-coverage.int-spec.ts`. الطلبات غير GET تحتاج `X-Requested-With: fetch`. الأجسام: `@Body(new ZodValidationPipe(schema))`.
-- **جداول الهوية:** لا تُقرأ إلا من `modules/auth` (دور `school_auth`). وحدة تحتاج اسم مستخدم تطلب خدمة يصدّرها AuthModule (02b)، لا صلاحية لـ `school_app`.
+- **نقطة نهاية جديدة:** محمية افتراضياً (AuthGuard عام)، و**كل نقطة مدرسية** تحمل `@RequirePermission('x.y')` (أو `@NoPermissionRequired('السبب')` نادراً)، وكل مسار `/api/platform` يحمل `@PlatformAdminOnly()`؛ يفرضه `test/permission-coverage.int-spec.ts`. `tenantId` من الجلسة فقط: `list(@CurrentTenantId() tenantId: string) { return this.tenantDb.withTenant(tenantId, …) }` (يرمي 403 `SCHOOL_NOT_SELECTED` إن لم تُختر مدرسة). لا `tenantId` من body/query/params. `@Public()` استثناء نادر، ويُضاف إلى `PUBLIC_ROUTES` في `test/auth-coverage.int-spec.ts`. الطلبات غير GET تحتاج `X-Requested-With: fetch`. الأجسام: `@Body(new ZodValidationPipe(schema))`.
+- **جداول الهوية:** لا تُقرأ ولا تُكتب إلا من `modules/auth` (دور `school_auth`). وحدة تحتاج اسم مستخدم تستعمل `SchoolMembersDirectory.list(tenantId)` (يصدّرها AuthModule)، لا صلاحية لـ `school_app`. تعديل مستخدم آخر بسياق مدرسة يحتاج `setTargetUserContext` (`app.target_user_id`، لا `app.user_id`) وتسمح به القاعدة فقط إن كان توجيهه `school` لهذه المدرسة.
+- **فحص برمجي للصلاحية:** `PermissionService` (عام): `has`/`assertIn(trx, …)`/`allowedScopes` (النطاقات لتصفية البيانات حسب الفرع لاحقاً). داخل معاملة تغيّر صلاحيات: `lockIn(trx, tenantId)` أولاً (قفل `access:<tenant>`)، ثم الفحص، ثم الكتابة. التدقيق: `writeAuditLog(trx, {tenantId, actorUserId, action, entityType, entityId, reason, before, after})`.
+- **صلاحية جديدة في خطوة قادمة:** (1) أضفها إلى `PERMISSIONS` في `packages/shared/src/permissions.ts` (`module.action` أو `module.resource.action`، ووصف عربي). (2) إن كانت لدور افتراضي: أضفها إلى `DEFAULT_ROLES` **و**`CREATE OR REPLACE FUNCTION app_seed_default_roles()` في ترحيل الخطوة. (3) المدارس القائمة: في الترحيل نفسه `UPDATE roles SET permissions = …` للدور الافتراضي لكل مدرسة بنمط الزرع في `20261204000000_roles_permissions.sql` (NO FORCE على `tenants` لقراءة المعرفات، ثم FORCE، ثم سياق كل مدرسة)، ولا تلمس الأدوار المخصصة. اختبار `access-db-policies` يقارن الزرع بـ `DEFAULT_ROLES`.
+- **نطاق جديد (branch/grade/route):** وسّع `membership_roles_scope_type_check` و`PermissionScopeType` و`toScope` في `effective-permissions.ts`، وأضف عموداً مولّداً بمفتاح مركب حقيقي: `branch_id uuid GENERATED ALWAYS AS (CASE WHEN scope_type = 'branch' THEN scope_id END) STORED` + `FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, id)`. **ومنع التصعيد يصبح على (الصلاحية + النطاق):** `canManageTarget` و`missingPermissions` في `access/escalation.ts` تقارنان الأسماء فقط الآن (صحيح لـ `tenant` وحده)؛ مع أي نطاق آخر يجب أن يساوي نطاقُ المنفذ نطاقَ الهدف أو يحتويه، وإلا أدار مدير فرع مستخدمي فرع آخر. فعّل الاختبارات المعلّقة (`it.skip`، الخطوة 04) في `escalation.spec.ts`.
 - **مسار المنصة:** `src/platform` خاص بـ `PlatformModule`. لا يستورد منه أحد إلا `app.module.ts` و`cli/` (لـ `platform.module.js`؛ والـ CLI أيضاً `platform-tenants.service.js`). دور `school_platform` لا يرى إلا `tenants`.
 - **جدول تابع لمدرسة (كل جدول تشغيلي)** (لا UNIQUE دون `tenant_id`: استعمل `UNIQUE (tenant_id, code)`):
   ```sql
@@ -85,18 +93,19 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 | الدور             | متغير الاتصال            | الصلاحيات                                                                           |
 | ----------------- | ------------------------ | ----------------------------------------------------------------------------------- |
 | `school_owner`    | `MIGRATION_DATABASE_URL` | يملك القاعدة والجداول. dbmate فقط. NOBYPASSRLS (يخضع لـ FORCE)                      |
-| `school_app`      | `DATABASE_URL`           | CRUD على الجداول التابعة (RLS)، SELECT على `tenants` (صف مدرسته). لا DDL ولا TEMP. لا شيء على جداول الهوية؛ SELECT فقط على `school_memberships`، INSERT فقط على `audit_logs` |
+| `school_app`      | `DATABASE_URL`           | CRUD على الجداول التابعة (RLS)، SELECT على `tenants` (صف مدرسته). لا DDL ولا TEMP. لا شيء على جداول الهوية؛ SELECT فقط على `school_memberships` و`membership_roles`، INSERT فقط على `audit_logs`، و`roles` بلا UPDATE إلا `name/description/permissions` |
 | `school_platform` | `PLATFORM_DATABASE_URL`  | `tenants` فقط: SELECT/INSERT وUPDATE(name, status, default_timezone). لا حذف        |
-| `school_auth`     | `AUTH_DATABASE_URL`      | جداول الهوية فقط (`AuthModule`). العضويات والمدارس عبر `app.user_id`. انظر STEP-02a §2 |
+| `school_auth`     | `AUTH_DATABASE_URL`      | جداول الهوية فقط (`AuthModule`). العضويات والمدارس عبر `app.user_id`، والهدف الإداري عبر `app.target_user_id`. الكاتب الوحيد لـ `membership_roles` وحالة العضوية. انظر STEP-02a §2 وSTEP-02b §4 |
 
 ## الجداول الموجودة
 
 | الجدول    | الخطوة | ملاحظة                                                                                   |
 | --------- | ------ | ---------------------------------------------------------------------------------------- |
 | `tenants` | 01     | عام (بلا tenant_id). RLS: `tenant_self_read` لكل الأدوار، `platform_manage` للمنصة، `auth_member_tenants` لـ school_auth |
-| `users`، `sessions`، `password_reset_requests`، `auth_audit_logs`، `auth_rate_limits` | 02a | عامة، لـ `school_auth` وحده. التدقيق للإضافة فقط (trigger) |
+| `users`، `sessions`، `password_reset_requests`، `auth_audit_logs`، `auth_rate_limits` | 02a | عامة، لـ `school_auth` وحده. التدقيق للإضافة فقط (trigger). 02b: RLS على الثلاثة الأولى (بلا سياق مدرسة كما 02a؛ بسياقها أعضاؤها فقط) |
 | `school_memberships` | 02a | تابع. سياسة إضافية `auth_user_memberships` (SELECT لـ school_auth، مستخدم واحد) |
-| `audit_logs` | 02a | تابع، للإضافة فقط (school_app: INSERT). لأحداث الأعمال القادمة |
+| `audit_logs` | 02a | تابع، للإضافة فقط (school_app وschool_auth: INSERT). لأحداث الأعمال |
+| `roles`، `membership_roles` | 02b | تابعان. الافتراضية `system_key` لا تُحذف (RESTRICTIVE). الإسناد بنطاق (`tenant` فقط الآن). الدوال: `app_member_grants`، `app_permission_holders`، `app_seed_default_roles` |
 
 ## الحارس (`test/rls-guard.int-spec.ts` + `test/support/rls-guard.ts`)
 
@@ -114,11 +123,11 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 
 ## الصلاحيات المعرّفة
 
-لا صلاحيات تفصيلية بعد (02b). الموجود: جلسة موثقة، `is_platform_admin`، `is_owner`.
+`users.read`، `users.manage`، `users.reset_password`، `roles.read`، `roles.manage` (الأوصاف والأدوار الافتراضية في STEP-02b §2). المالك يملك الكل ضمناً؛ العضوية المعطلة لا شيء؛ `is_platform_admin` لمسارات `/api/platform` فقط.
 
 ## ملاحظات وديون تقنية مؤجلة
 
-- **ترحيلات البيانات العابرة للمدارس:** `school_owner` بلا BYPASSRLS ويخضع لـ FORCE، فلا يرى صفوف الجداول التابعة دون سياق. أي backfill مستقبلي يحتاج قراراً: ضبط السياق لكل مدرسة داخل الترحيل، أو دور صيانة مستقل بـ BYPASSRLS.
+- **ترحيلات البيانات العابرة للمدارس:** `school_owner` بلا BYPASSRLS ويخضع لـ FORCE، فلا يرى صفوف الجداول التابعة دون سياق. النمط المعتمد (02b، D-5): ضبط السياق لكل مدرسة داخل الترحيل (المثال في `20261204000000_roles_permissions.sql`).
 - **الجداول العامة القادمة** (مثل `currencies` في الخطوة 05) تُضاف إلى `GLOBAL_TABLES` في الحارس بقرار صريح في خطة خطوتها.
 - **بيئة تطوير من قبل 02a:** `docker compose up -d` (يعيد الحاويتين لمتغير `SCHOOL_AUTH_PASSWORD`) ثم `pnpm db:roles` (يضيف `school_auth` دون حذف البيانات) ثم `pnpm db:migrate`، وأضف متغيرات `AUTH_*` و`SESSION_*` من `.env.example` إلى `.env`.
 - **تنظيف مؤجل (D-15):** الجلسات المنتهية والملغاة وصفوف `auth_rate_limits` القديمة لا تُحذف (لا DELETE لأي دور تشغيل). يحتاج مهمة صيانة بقرار.

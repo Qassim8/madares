@@ -6,8 +6,10 @@ import { createPinoOptions } from './common/pino-options.js';
 import { type AppConfig } from './config/app-config.js';
 import { APP_CONFIG, ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { AccessModule } from './modules/access/access.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 
 @Module({
@@ -20,7 +22,9 @@ import { PlatformModule } from './platform/platform.module.js';
     DatabaseModule,
     PlatformModule,
     AuthModule,
+    AccessModule,
     HealthModule,
+    UsersModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
 })

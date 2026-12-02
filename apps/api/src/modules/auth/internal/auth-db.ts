@@ -2,10 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql, type ColumnType, type Generated, type Kysely, type Transaction } from 'kysely';
 import { createKysely } from '../../../database/create-pool.js';
 import type {
+  AuditLogsTable,
+  MembershipRolesTable,
   MembershipStatus,
+  RolesTable,
   SchoolMembershipsTable,
   TenantsTable,
 } from '../../../database/database.types.js';
+import { accessLockKey } from '../../access/access.constants.js';
 import type { RoleSafetyGate } from '../../../database/role-safety.js';
 
 /**
@@ -86,7 +90,9 @@ export type AuthAuditEvent =
   | 'password_reset_rate_limited'
   | 'platform_admin_bootstrapped'
   | 'school_owner_created'
-  | 'platform_admin_password_reset';
+  | 'platform_admin_password_reset'
+  | 'platform_reset_request_approved'
+  | 'platform_reset_request_rejected';
 
 export interface AuthAuditLogsTable {
   id: Generated<string>;
@@ -107,7 +113,10 @@ export interface AuthRateLimitsTable {
   count: Generated<number>;
 }
 
-/** ما يراه school_auth فقط. tenants والعضويات مقيدة بسياسات RLS (المستخدم الحالي). */
+/**
+ * ما يراه school_auth فقط. tenants والعضويات مقيدة بسياسات RLS (المستخدم الحالي أو المستهدف أو
+ * المدرسة الحالية). roles قراءة فقط، وmembership_roles وaudit_logs بسياق المدرسة (02b).
+ */
 export interface AuthDatabase {
   users: UsersTable;
   sessions: SessionsTable;
@@ -116,6 +125,9 @@ export interface AuthDatabase {
   auth_rate_limits: AuthRateLimitsTable;
   school_memberships: SchoolMembershipsTable;
   tenants: TenantsTable;
+  roles: RolesTable;
+  membership_roles: MembershipRolesTable;
+  audit_logs: AuditLogsTable;
 }
 
 export type AuthKysely = Kysely<AuthDatabase>;
@@ -153,7 +165,26 @@ export async function setUserContext(trx: AuthTransaction, userId: string): Prom
   await sql`select set_config('app.user_id', ${userId}, true)`.execute(trx);
 }
 
-/** سياق مدرسة لإدراج عضوية (سياسة العزل القياسية تتحقق من tenant_id). */
+/**
+ * سياق مدرسة: سياسة العزل القياسية على الجداول التابعة، ومنذ 02b يقصر أيضاً users وsessions
+ * وpassword_reset_requests على أعضاء هذه المدرسة ومن تسمح قاعدة إعادة التعيين بتعديله.
+ */
 export async function setTenantContext(trx: AuthTransaction, tenantId: string): Promise<void> {
   await sql`select set_config('app.tenant_id', ${tenantId}, true)`.execute(trx);
+}
+
+/**
+ * المستخدم المستهدف بعملية إدارية (02b): مستقل عن app.user_id (المستخدم المسجّل). يكشف عضويات
+ * الهدف عبر المدارس (سياسة auth_target_memberships) لحساب التوجيه، وهو شرط أي تعديل على
+ * كلمة مروره أو قفله أو جلساته من سياق مدرسة (app_auth_school_may_reset).
+ */
+export async function setTargetUserContext(trx: AuthTransaction, userId: string): Promise<void> {
+  await sql`select set_config('app.target_user_id', ${userId}, true)`.execute(trx);
+}
+
+/** القفل الاستشاري نفسه الذي يأخذه RolesService (access.constants.ts). */
+export async function lockTenantAccess(trx: AuthTransaction, tenantId: string): Promise<void> {
+  await sql`select pg_advisory_xact_lock(hashtextextended(${accessLockKey(tenantId)}, 0))`.execute(
+    trx,
+  );
 }

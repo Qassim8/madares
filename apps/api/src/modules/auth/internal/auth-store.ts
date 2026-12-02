@@ -140,8 +140,8 @@ export async function setTemporaryPassword(
   userId: string,
   passwordHash: string,
   ttlHours: number,
-): Promise<void> {
-  await trx
+): Promise<number> {
+  const result = await trx
     .updateTable('users')
     .set({
       password_hash: passwordHash,
@@ -152,7 +152,18 @@ export async function setTemporaryPassword(
       locked_until: null,
     })
     .where('id', '=', userId)
-    .execute();
+    .executeTakeFirst();
+  return Number(result.numUpdatedRows);
+}
+
+/** فك قفل الدخول (02b). يعيد عدد الصفوف (0 إن رفضته سياسة RLS في سياق مدرسة). */
+export async function unlockUser(trx: AuthTransaction, userId: string): Promise<number> {
+  const result = await trx
+    .updateTable('users')
+    .set({ failed_login_count: 0, locked_until: null })
+    .where('id', '=', userId)
+    .executeTakeFirst();
+  return Number(result.numUpdatedRows);
 }
 
 export interface NewUserInput {
@@ -234,8 +245,10 @@ export async function hasActiveAccessToSchool(
   return row !== undefined;
 }
 
-/** كل العضويات النشطة (بصرف النظر عن حالة المدرسة): أساس توجيه طلب إعادة التعيين. */
-/** كل عضويات المستخدم أياً كانت حالتها (يتطلب setUserContext). */
+/**
+ * كل عضويات المستخدم أياً كانت حالتها: أساس توجيه طلب إعادة التعيين. يتطلب setUserContext
+ * (المستخدم نفسه) أو setTargetUserContext (عملية إدارية، 02b) لرؤيتها عبر المدارس.
+ */
 export async function listAllMemberships(
   trx: AuthTransaction,
   userId: string,
@@ -255,11 +268,13 @@ export async function listAllMemberships(
 export async function insertMembership(
   trx: AuthTransaction,
   input: { tenantId: string; userId: string; isOwner: boolean },
-): Promise<void> {
-  await trx
+): Promise<string> {
+  const row = await trx
     .insertInto('school_memberships')
     .values({ tenant_id: input.tenantId, user_id: input.userId, is_owner: input.isOwner })
-    .execute();
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return row.id;
 }
 
 // ─── الجلسات ───

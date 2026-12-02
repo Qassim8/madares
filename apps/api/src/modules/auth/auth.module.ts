@@ -23,17 +23,24 @@ import {
   type AuthKysely,
 } from './internal/auth-db.js';
 import { PasswordResetService } from './password-reset.service.js';
+import { PlatformPasswordAdmin } from './platform-password-admin.service.js';
+import { PlatformResetRequestsController } from './platform-reset-requests.controller.js';
+import { SchoolMembersDirectory } from './school-members.directory.js';
+import { SchoolMembershipAdmin } from './school-membership-admin.service.js';
+import { SchoolPasswordAdmin } from './school-password-admin.service.js';
 import { SessionService } from './session.service.js';
 
 /**
  * الهوية والجلسات (الخطوة 02a)، بدور school_auth ومجمّعه الخاص.
  * يسجل Guardين عامين بالترتيب: CsrfGuard ثم AuthGuard، فكل نقطة نهاية محمية افتراضياً.
- * يُصدِّر AuthAdminService فقط (لأوامر CLI). وحدات الأعمال تستعمل الديكوريترات
- * (@CurrentTenantId، @CurrentAuth، @Public) ولا تستورد شيئاً من internal/.
+ * يُصدِّر AuthAdminService (أوامر CLI)، ومنذ 02b خدمات محدودة لإدارة أعضاء المدرسة الحالية:
+ * SchoolMembersDirectory (الاسم والبريد والحالة فقط)، وSchoolMembershipAdmin، وSchoolPasswordAdmin.
+ * وحدات الأعمال تستعمل الديكوريترات (@CurrentTenantId، @CurrentAuth، @Public) ولا تستورد شيئاً
+ * من internal/.
  */
 @Global()
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, PlatformResetRequestsController],
   providers: [
     {
       provide: AUTH_KYSELY,
@@ -52,10 +59,14 @@ import { SessionService } from './session.service.js';
     AuthService,
     PasswordResetService,
     AuthAdminService,
+    SchoolMembersDirectory,
+    SchoolMembershipAdmin,
+    SchoolPasswordAdmin,
+    PlatformPasswordAdmin,
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
-  exports: [AuthAdminService],
+  exports: [AuthAdminService, SchoolMembersDirectory, SchoolMembershipAdmin, SchoolPasswordAdmin],
 })
 export class AuthModule implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('Auth');
