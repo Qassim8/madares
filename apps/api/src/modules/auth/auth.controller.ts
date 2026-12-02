@@ -19,7 +19,7 @@ import { requestMetaOf, type AuthContext, type AuthenticatedRequest } from './au
 import { AllowDuringPasswordChange, CurrentAuth, Public } from './auth.decorators.js';
 import { AuthService } from './auth.service.js';
 import { PasswordResetService } from './password-reset.service.js';
-import { clearSessionCookie, setSessionCookie } from './session-cookie.js';
+import { clearSessionCookie, readSessionToken, setSessionCookie } from './session-cookie.js';
 
 const email = z.string().trim().max(254).pipe(z.email());
 /** حد أعلى قبل التجزئة يمنع استنزاف المعالج بمدخلات ضخمة. السياسة (10..128) للكلمة الجديدة فقط. */
@@ -48,7 +48,12 @@ export class AuthController {
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthMeResponse> {
-    const { token, me } = await this.auth.login(body.email, body.password, requestMetaOf(request));
+    const { token, me } = await this.auth.login(
+      body.email,
+      body.password,
+      requestMetaOf(request),
+      readSessionToken(request, this.config.auth.secureCookies),
+    );
     setSessionCookie(response, token, this.config.auth.secureCookies);
     return me;
   }

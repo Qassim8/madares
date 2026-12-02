@@ -235,15 +235,19 @@ export async function hasActiveAccessToSchool(
 }
 
 /** كل العضويات النشطة (بصرف النظر عن حالة المدرسة): أساس توجيه طلب إعادة التعيين. */
-export async function listActiveMemberships(
+/** كل عضويات المستخدم أياً كانت حالتها (يتطلب setUserContext). */
+export async function listAllMemberships(
   trx: AuthTransaction,
   userId: string,
-): Promise<Array<{ tenantId: string; isOwner: boolean }>> {
+): Promise<Array<{ tenantId: string; isOwner: boolean; isActive: boolean }>> {
   return trx
     .selectFrom('school_memberships')
-    .select(['tenant_id as tenantId', 'is_owner as isOwner'])
+    .select([
+      'tenant_id as tenantId',
+      'is_owner as isOwner',
+      sql<boolean>`status = 'active'`.as('isActive'),
+    ])
     .where('user_id', '=', userId)
-    .where('status', '=', 'active')
     .execute();
 }
 
@@ -353,6 +357,27 @@ export async function revokeSession(
     .where('id', '=', sessionId)
     .where('revoked_at', 'is', null)
     .execute();
+}
+
+/**
+ * يلغي الجلسة التي يحملها cookie الطلب إن كانت صالحة (غير ملغاة ولم تنتهِ)، بسبب 'superseded'.
+ * يعيد معرّفها أو undefined. الجلسة المنتهية تُترك ليلغيها AuthGuard بسبب 'expired'.
+ */
+export async function revokeSupersededSession(
+  trx: AuthTransaction,
+  tokenHash: Buffer,
+  idleMinutes: number,
+): Promise<string | undefined> {
+  const row = await trx
+    .updateTable('sessions')
+    .set({ revoked_at: sql`now()`, revoke_reason: 'superseded' })
+    .where('token_hash', '=', tokenHash)
+    .where('revoked_at', 'is', null)
+    .where('absolute_expires_at', '>', sql<Date>`now()`)
+    .where('last_seen_at', '>', sql<Date>`now() - make_interval(mins => ${idleMinutes}::int)`)
+    .returning('id')
+    .executeTakeFirst();
+  return row?.id;
 }
 
 /** يلغي كل جلسات المستخدم النشطة، عدا `exceptSessionId` إن أُعطي. يعيد عددها. */

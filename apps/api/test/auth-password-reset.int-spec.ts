@@ -99,14 +99,14 @@ describe('POST /api/auth/password-reset-requests (AUTH-003/004)', () => {
       ]);
     });
 
-    it('عضوية نشطة واحدة وأخرى معطّلة → المدرسة النشطة', async () => {
+    it('عضوية نشطة في مدرسة وأخرى معطّلة → المنصة (قد يُعاد تفعيلها)', async () => {
       const { a, b } = await createTenantPair();
       const user = await createTestUser({
         memberships: [{ tenantId: a.id }, { tenantId: b.id, status: 'disabled' }],
       });
       await requestReset(user.email).expect(202);
       expect(await resetRequestsOf(user.id)).toMatchObject([
-        { routed_to: 'school', target_tenant_id: a.id },
+        { routed_to: 'platform', target_tenant_id: null },
       ]);
     });
 
@@ -143,14 +143,17 @@ describe('POST /api/auth/password-reset-requests (AUTH-003/004)', () => {
     });
   });
 
-  it('حد المعدل: 3 في الساعة للبريد، و3 لكل IP (AUTH-004)', async () => {
+  it('حد المعدل: 3 في الساعة للبريد (AUTH-004)', async () => {
     const email = uniqueEmail('limited');
     for (let i = 0; i < 3; i += 1) await requestReset(email).expect(202);
     const limited = await requestReset(email).expect(429);
     expect(limited.body).toMatchObject({ code: 'RATE_LIMITED' });
+  });
 
+  it('حد المعدل: 20 في الساعة لكل IP (موظفو المدرسة خلف IP واحد)', async () => {
     const sameIp = new TestClient(app);
-    for (let i = 0; i < 3; i += 1) await requestReset(uniqueEmail('ip'), sameIp).expect(202);
-    await requestReset(uniqueEmail('ip'), sameIp).expect(429);
+    for (let i = 0; i < 20; i += 1) await requestReset(uniqueEmail('ip'), sameIp).expect(202);
+    const limited = await requestReset(uniqueEmail('ip'), sameIp).expect(429);
+    expect(limited.body).toMatchObject({ code: 'RATE_LIMITED' });
   });
 });

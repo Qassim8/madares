@@ -12,7 +12,7 @@ import {
   hitRateLimit,
   insertAuthAudit,
   insertResetRequestIfNoneOpen,
-  listActiveMemberships,
+  listAllMemberships,
 } from './internal/auth-store.js';
 
 /** صلاحية الطلب المفتوح (قرار مالك المنتج، الخطوة 02a). */
@@ -23,20 +23,28 @@ export interface ResetRouting {
   targetTenantId: string | null;
 }
 
+export interface MembershipForRouting {
+  tenantId: string;
+  isOwner: boolean;
+  isActive: boolean;
+}
+
 /**
- * توجيه طلب إعادة التعيين (قرار مالك المنتج، الخطوة 02a). كلمة المرور عامة على مستوى المنصة،
- * فمن يعيد تعيينها يصل إلى كل مدارس المستخدم. لذلك يذهب الطلب إلى المدرسة فقط إذا كانت للمستخدم
- * عضوية نشطة واحدة بالضبط، وليس مالكاً فيها، وليس مدير منصة. أي حالة أخرى: المنصة (AUTH-003b).
- * لا عضويات نشطة ولا مدير منصة: لا طلب (undefined).
+ * توجيه طلب إعادة التعيين (قرار مالك المنتج، الخطوة 02a، معدّل بعد المراجعة). كلمة المرور عامة
+ * على مستوى المنصة، فمن يعيد تعيينها يصل إلى كل مدارس المستخدم، بما فيها مدرسة قد يُعاد تفعيل
+ * عضويته فيها لاحقاً. لذلك تُحسب **كل** العضويات أياً كانت حالتها: يذهب الطلب إلى المدرسة فقط
+ * إذا كانت للمستخدم عضوية واحدة بالضبط (نشطة)، وليس مالكاً فيها، وليس مدير منصة. أي حالة
+ * أخرى: المنصة (AUTH-003b). بلا عضوية نشطة وليس مدير منصة: لا طلب (undefined).
+ * 02b تعيد حساب التوجيه بهذه الدالة نفسها عند الموافقة.
  */
 export function routeResetRequest(
   isPlatformAdmin: boolean,
-  activeMemberships: ReadonlyArray<{ tenantId: string; isOwner: boolean }>,
+  memberships: readonly MembershipForRouting[],
 ): ResetRouting | undefined {
   if (isPlatformAdmin) return { routedTo: 'platform', targetTenantId: null };
-  if (activeMemberships.length === 0) return undefined;
-  const [only] = activeMemberships;
-  if (activeMemberships.length === 1 && only !== undefined && !only.isOwner) {
+  if (!memberships.some((m) => m.isActive)) return undefined;
+  const [only] = memberships;
+  if (memberships.length === 1 && only !== undefined && !only.isOwner) {
     return { routedTo: 'school', targetTenantId: only.tenantId };
   }
   return { routedTo: 'platform', targetTenantId: null };
@@ -83,7 +91,7 @@ export class PasswordResetService {
       await setUserContext(trx, user.id);
       const routing = routeResetRequest(
         user.isPlatformAdmin,
-        await listActiveMemberships(trx, user.id),
+        await listAllMemberships(trx, user.id),
       );
       if (routing === undefined) return;
 

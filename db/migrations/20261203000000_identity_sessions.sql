@@ -98,7 +98,9 @@ CREATE TABLE sessions (
   CONSTRAINT sessions_token_hash_length CHECK (octet_length(token_hash) = 32),
   CONSTRAINT sessions_revoked_check CHECK ((revoked_at IS NULL) = (revoke_reason IS NULL)),
   CONSTRAINT sessions_revoke_reason_check CHECK (
-    revoke_reason IN ('logout', 'password_changed', 'expired', 'user_inactive', 'admin_reset')
+    revoke_reason IN (
+      'logout', 'password_changed', 'expired', 'user_inactive', 'admin_reset', 'superseded'
+    )
   ),
   CONSTRAINT sessions_user_agent_length CHECK (char_length(user_agent) <= 512)
 );

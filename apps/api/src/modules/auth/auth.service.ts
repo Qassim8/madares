@@ -25,6 +25,7 @@ import {
   recordFailedPassword,
   recordSuccessfulLogin,
   revokeSession,
+  revokeSupersededSession,
   revokeUserSessions,
   setChosenPassword,
   setSelectedSchool,
@@ -55,8 +56,15 @@ export class AuthService {
   /**
    * AUTH-001/005. كل فشل = INVALID_CREDENTIALS نفسه. التحقق من argon2 يعمل في كل الحالات
    * (hash وهمي حين لا يوجد ما يُقارن) كي لا يكشف زمن الرد السبب. التدقيق يُكتب قبل رمي الخطأ.
+   * عند النجاح تُلغى الجلسة الصالحة التي يحملها cookie الطلب (`previousToken`) بسبب 'superseded'،
+   * فلا تبقى جلسة يتيمة بعد استبدال الـ cookie. الفشل لا يمسّها.
    */
-  async login(rawEmail: string, password: string, meta: RequestMeta): Promise<LoginResult> {
+  async login(
+    rawEmail: string,
+    password: string,
+    meta: RequestMeta,
+    previousToken?: string,
+  ): Promise<LoginResult> {
     const email = normalizeEmail(rawEmail);
     await this.enforceLoginRateLimit(email, meta);
 
@@ -88,13 +96,27 @@ export class AuthService {
     const token = generateSessionToken();
     const me = await this.authDb.transaction(async (trx) => {
       await recordSuccessfulLogin(trx, user.id);
+      const supersededSessionId =
+        previousToken === undefined
+          ? undefined
+          : await revokeSupersededSession(
+              trx,
+              hashSessionToken(previousToken),
+              this.config.auth.sessionIdleMinutes,
+            );
       const sessionId = await insertSession(trx, {
         tokenHash: hashSessionToken(token),
         userId: user.id,
         absoluteHours: this.config.auth.sessionAbsoluteHours,
         meta,
       });
-      await insertAuthAudit(trx, { event: 'login_succeeded', userId: user.id, sessionId, meta });
+      await insertAuthAudit(trx, {
+        event: 'login_succeeded',
+        userId: user.id,
+        sessionId,
+        meta,
+        ...(supersededSessionId === undefined ? {} : { details: { supersededSessionId } }),
+      });
       return this.buildMe(trx, user, null);
     });
     return { token, me };

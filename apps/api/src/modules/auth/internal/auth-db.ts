@@ -43,7 +43,7 @@ export interface UsersTable {
 }
 
 export type SessionRevokeReason =
-  'logout' | 'password_changed' | 'expired' | 'user_inactive' | 'admin_reset';
+  'logout' | 'password_changed' | 'expired' | 'user_inactive' | 'admin_reset' | 'superseded';
 
 export interface SessionsTable {
   id: Generated<string>;

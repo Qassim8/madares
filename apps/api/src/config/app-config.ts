@@ -42,7 +42,7 @@ const envSchema = z.object({
     .max(24 * 60)
     .default(15),
   RESET_RATE_LIMIT_PER_EMAIL: z.coerce.number().int().min(1).default(3),
-  RESET_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).default(3),
+  RESET_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).default(20),
   RESET_RATE_WINDOW_MINUTES: z.coerce
     .number()
     .int()

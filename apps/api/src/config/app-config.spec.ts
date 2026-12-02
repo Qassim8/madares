@@ -51,7 +51,7 @@ describe('loadConfig', () => {
       loginRateLimitPerIp: 100,
       loginRateWindowMinutes: 15,
       resetRateLimitPerEmail: 3,
-      resetRateLimitPerIp: 3,
+      resetRateLimitPerIp: 20,
       resetRateWindowMinutes: 60,
     });
     expect(loadConfig({ ...validEnv, NODE_ENV: 'production' }).auth.secureCookies).toBe(true);

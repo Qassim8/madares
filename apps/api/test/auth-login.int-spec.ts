@@ -4,10 +4,12 @@ import { createTestApp } from './create-test-app.js';
 import {
   auditEventsFor,
   createTestUser,
+  sessionByToken,
   setUserActive,
   TestClient,
   TEST_PASSWORD,
   uniqueEmail,
+  updateSessionByToken,
 } from './support/auth.js';
 import { asOwner } from './support/db.js';
 import { createTestTenant } from './support/tenants.js';
@@ -170,6 +172,75 @@ describe('POST /api/auth/login', () => {
     await new TestClient(app).login(user.email, TEST_PASSWORD).expect(401);
     await setUserActive(user.id, true);
     await new TestClient(app).login(user.email, TEST_PASSWORD).expect(200);
+  });
+});
+
+describe('الدخول فوق جلسة قائمة: الجلسة السابقة تُلغى (superseded)', () => {
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('دخول ناجح بـ cookie جلسة صالحة يلغيها، والقديمة لا تعمل، ويُسجل معرّفها', async () => {
+    const user = await createTestUser({});
+    const client = new TestClient(app);
+    const first = await client.loginOk(user);
+    const second = await client.loginOk(user);
+
+    expect(second.token).not.toBe(first.token);
+    expect(await sessionByToken(first.token)).toMatchObject({ revoke_reason: 'superseded' });
+    expect(await sessionByToken(second.token)).toMatchObject({ revoked_at: null });
+
+    await new TestClient(app).agent
+      .get('/api/auth/me')
+      .set('Cookie', `sid=${first.token}`)
+      .expect(401);
+    await client.get('/api/auth/me').expect(200);
+
+    const succeeded = (await auditEventsFor(user.id)).filter((e) => e.event === 'login_succeeded');
+    expect(succeeded).toHaveLength(2);
+    expect(succeeded[0]?.details).toEqual({});
+    expect(succeeded[1]?.details).toHaveProperty('supersededSessionId');
+  });
+
+  it('cookie مستخدم آخر: تُلغى جلسته أيضاً (المتصفح يستبدل الـ cookie)', async () => {
+    const userA = await createTestUser({});
+    const userB = await createTestUser({});
+    const client = new TestClient(app);
+    const a = await client.loginOk(userA);
+    const b = await client.loginOk(userB);
+    expect(await sessionByToken(a.token)).toMatchObject({ revoke_reason: 'superseded' });
+    expect(await sessionByToken(b.token)).toMatchObject({ revoked_at: null });
+  });
+
+  it('دخول فاشل لا يمسّ الجلسة القائمة', async () => {
+    const user = await createTestUser({});
+    const client = new TestClient(app);
+    const { token } = await client.loginOk(user);
+    await client.login(user.email, 'Wrong-Passw0rd!').expect(401);
+    expect(await sessionByToken(token)).toMatchObject({ revoked_at: null });
+    await client.get('/api/auth/me').expect(200);
+  });
+
+  it('دخول من متصفح آخر (بلا cookie) لا يلغي جلسة المتصفح الأول', async () => {
+    const user = await createTestUser({});
+    const first = await new TestClient(app).loginOk(user);
+    await new TestClient(app).loginOk(user);
+    expect(await sessionByToken(first.token)).toMatchObject({ revoked_at: null });
+  });
+
+  it('جلسة منتهية في الـ cookie لا تُعلَّم superseded (تبقى لسبب expired)', async () => {
+    const user = await createTestUser({});
+    const client = new TestClient(app);
+    const { token } = await client.loginOk(user);
+    await updateSessionByToken(token, `last_seen_at = now() - interval '2 hours'`);
+    await client.loginOk(user);
+    expect(await sessionByToken(token)).toMatchObject({ revoked_at: null, revoke_reason: null });
   });
 });
 
