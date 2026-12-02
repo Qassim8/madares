@@ -2,7 +2,7 @@
 
 > **الغرض:** أن تبدأ أي جلسة جديدة من هنا بدل استكشاف المستودع كاملاً. اقرأ هذا الملف، ثم افتح فقط الملفات التي تحتاجها المهمة.  
 > **يُحدَّث:** في نهاية كل خطوة، ضمن مرحلة التوثيق. يبقى أقل من 150 سطراً: مؤشرات وأنماط، لا شرح.  
-> **آخر خطوة مكتملة:** 01 عزل المدارس (بانتظار المراجعة والـ commit)
+> **آخر خطوة مكتملة:** 02a الهوية والجلسات (بانتظار المراجعة والدمج)
 
 ## الحالة
 
@@ -10,7 +10,8 @@
 | ----------------- | ------ | ----------------------------------------------------------------------------------------- |
 | 00 الأساس والبيئة | منفّذة | api وweb وdb وCI تعمل. لا ميزة أعمال                                                      |
 | 01 عزل المدارس    | منفّذة | أدوار القاعدة، `tenants`، نمط RLS، `withTenant`، الحارس. `docs/features/STEP-01-*.md`     |
-| 02 فما بعد        | —      | —                                                                                         |
+| 02a الهوية والجلسات | منفّذة | `school_auth`، المستخدمون والعضويات والجلسات، الدخول، Guard عام، CLI. `docs/features/STEP-02a-*.md` |
+| 02b فما بعد       | —      | —                                                                                         |
 
 ## الهيكل
 
@@ -19,7 +20,7 @@ package.json            سكربتات الجذر (dev/build/test/lint/db:*) —
 eslint.config.mjs       ESLint 10 (type-checked)، no-explicit-any = error، وحدود الوصول للقاعدة (no-restricted-imports)
 docker-compose.yml      postgres-dev (5440، volume) و postgres-test (5441، tmpfs)، كلاهما يركّب db/init
 .github/workflows/ci.yml  verify وe2e؛ كلاهما يشغّل `docker compose up postgres-test` (الأدوار نفسها)
-db/init/01-roles.sql    إنشاء الأدوار الثلاثة وملكية القاعدة (Docker init عند أول تهيئة فقط)
+db/init/01-roles.sql    إنشاء الأدوار الأربعة وملكية القاعدة (Docker init عند أول تهيئة فقط)
 db/migrations/          ترحيلات SQL خام لـ dbmate، تعمل بدور school_owner
 packages/shared/src/    api.ts: API_PREFIX وERROR_CODES وApiErrorBody وHealthResponse (يُبنى إلى dist)
 apps/api/src/           (NestJS 12، ESM — الاستيراد النسبي بامتداد .js)
@@ -33,10 +34,16 @@ apps/api/src/           (NestJS 12، ESM — الاستيراد النسبي ب�
     create-pool.ts / database.tokens.ts   داخليان: Kysely+pg، ومفتاح APP_KYSELY (غير مُصدَّر)
   platform/             اتصال school_platform (pool = 2): PlatformModule وPlatformTenantsService. بلا endpoint
   common/               app.exception.ts، error-body.ts، all-exceptions.filter.ts، pino-options.ts
+  common/zod-validation.pipe.ts   ZodValidationPipe (VALIDATION_FAILED)
   modules/health/       controller + service + module — النموذج المرجعي لأي وحدة
-  architecture.spec.ts  اختبار حدود الاستيراد (platform وDB الخام)
+  modules/auth/         AuthModule (@Global): CsrfGuard ثم AuthGuard كـ APP_GUARD، controller، الخدمات
+    auth.decorators.ts  @Public، @AllowDuringPasswordChange، @CurrentAuth، @CurrentTenantId — المُصدَّر للوحدات
+    internal/           auth-db.ts (دور school_auth) وauth-store.ts (الاستعلامات) — خاص بـ modules/auth
+    crypto/             argon2id، سياسة كلمة المرور، الكلمة المؤقتة، رمز الجلسة
+  cli/                  main.ts + commands.ts: bootstrap، create-school، reset-platform-admin-password
+  architecture.spec.ts  اختبار حدود الاستيراد (platform وDB الخام وauth/internal وcli)
 apps/api/test/          *.int-spec.ts (تكامل)، setup-env.ts، create-test-app.ts
-  support/              db.ts (asApp/asPlatform/asOwner)، tenants.ts (createTenantPair)، isolation-tables.ts، rls-guard.ts
+  support/              db.ts (asApp/asPlatform/asOwner/asAuth)، auth.ts (createTestUser، TestClient)، tenant-probe.ts، tenants.ts (createTenantPair)، isolation-tables.ts، rls-guard.ts
 apps/web/src/           (React 19 + Vite 8 + Tailwind 4) — app/، pages/StatusPage.tsx، lib/api.ts وerrors.ts
 apps/web/e2e/           smoke.spec.ts (Playwright)
 ```
@@ -45,7 +52,9 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 
 - **وحدة Nest جديدة:** انسخ `modules/health/` وسجّلها في `app.module.ts`. الاستيراد النسبي دائماً بـ `.js`.
 - **الوصول للبيانات:** `@Inject(TenantDatabase) private readonly tenantDb: TenantDatabase` ثم `this.tenantDb.withTenant(tenantId, async (trx) => trx.selectFrom(...)...)`. دوال الأعمال تأخذ `trx: TenantTransaction`. لا شرط `tenant_id` يدوياً للقراءة (RLS تتولاه)، لكن الإدراج يضع `tenant_id` صراحة. لا `withTenant` داخل `withTenant` (يرمي خطأ): مرّر `trx`. Kysely الخام و`pg` ممنوعان خارج `src/database` و`src/platform` (ESLint + `architecture.spec.ts`).
-- **مسار المنصة:** `src/platform` خاص بـ `PlatformModule`. لا يستورد منه أحد إلا `app.module.ts` (لـ `platform.module.js`). دور `school_platform` لا يرى إلا `tenants`.
+- **نقطة نهاية جديدة:** محمية افتراضياً (AuthGuard عام). `tenantId` من الجلسة فقط: `list(@CurrentTenantId() tenantId: string) { return this.tenantDb.withTenant(tenantId, …) }` (يرمي 403 `SCHOOL_NOT_SELECTED` إن لم تُختر مدرسة). لا `tenantId` من body/query/params. `@Public()` استثناء نادر، ويُضاف إلى `PUBLIC_ROUTES` في `test/auth-coverage.int-spec.ts`. الطلبات غير GET تحتاج `X-Requested-With: fetch`. الأجسام: `@Body(new ZodValidationPipe(schema))`.
+- **جداول الهوية:** لا تُقرأ إلا من `modules/auth` (دور `school_auth`). وحدة تحتاج اسم مستخدم تطلب خدمة يصدّرها AuthModule (02b)، لا صلاحية لـ `school_app`.
+- **مسار المنصة:** `src/platform` خاص بـ `PlatformModule`. لا يستورد منه أحد إلا `app.module.ts` و`cli/` (لـ `platform.module.js`؛ والـ CLI أيضاً `platform-tenants.service.js`). دور `school_platform` لا يرى إلا `tenants`.
 - **جدول تابع لمدرسة (كل جدول تشغيلي)** (لا UNIQUE دون `tenant_id`: استعمل `UNIQUE (tenant_id, code)`):
   ```sql
   CREATE TABLE students (
@@ -76,14 +85,18 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 | الدور             | متغير الاتصال            | الصلاحيات                                                                           |
 | ----------------- | ------------------------ | ----------------------------------------------------------------------------------- |
 | `school_owner`    | `MIGRATION_DATABASE_URL` | يملك القاعدة والجداول. dbmate فقط. NOBYPASSRLS (يخضع لـ FORCE)                      |
-| `school_app`      | `DATABASE_URL`           | CRUD على الجداول التابعة (RLS)، SELECT على `tenants` (صف مدرسته). لا DDL ولا TEMP   |
+| `school_app`      | `DATABASE_URL`           | CRUD على الجداول التابعة (RLS)، SELECT على `tenants` (صف مدرسته). لا DDL ولا TEMP. لا شيء على جداول الهوية؛ SELECT فقط على `school_memberships`، INSERT فقط على `audit_logs` |
 | `school_platform` | `PLATFORM_DATABASE_URL`  | `tenants` فقط: SELECT/INSERT وUPDATE(name, status, default_timezone). لا حذف        |
+| `school_auth`     | `AUTH_DATABASE_URL`      | جداول الهوية فقط (`AuthModule`). العضويات والمدارس عبر `app.user_id`. انظر STEP-02a §2 |
 
 ## الجداول الموجودة
 
 | الجدول    | الخطوة | ملاحظة                                                                                   |
 | --------- | ------ | ---------------------------------------------------------------------------------------- |
-| `tenants` | 01     | عام (بلا tenant_id). RLS: `tenant_self_read` لكل الأدوار، `platform_manage` للمنصة فقط |
+| `tenants` | 01     | عام (بلا tenant_id). RLS: `tenant_self_read` لكل الأدوار، `platform_manage` للمنصة، `auth_member_tenants` لـ school_auth |
+| `users`، `sessions`، `password_reset_requests`، `auth_audit_logs`، `auth_rate_limits` | 02a | عامة، لـ `school_auth` وحده. التدقيق للإضافة فقط (trigger) |
+| `school_memberships` | 02a | تابع. سياسة إضافية `auth_user_memberships` (SELECT لـ school_auth، مستخدم واحد) |
+| `audit_logs` | 02a | تابع، للإضافة فقط (school_app: INSERT). لأحداث الأعمال القادمة |
 
 ## الحارس (`test/rls-guard.int-spec.ts` + `test/support/rls-guard.ts`)
 
@@ -93,20 +106,23 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 - **مفتاح أجنبي** من جدول تابع إلى جدول تابع آخر لا يربط `tenant_id` بـ `tenant_id`، لأن فحص المفاتيح الأجنبية لا يخضع لـ RLS. المطلوب: `(tenant_id, x_id) → (tenant_id, id)`.
 - **UNIQUE** (قيد أو فهرس، جزئي أو تعبيري) على جدول تابع لا يتضمن `tenant_id` في أعمدة المفتاح (أعمدة INCLUDE لا تُحسب)، عدا المفتاح الأساسي `(id)`. السبب: يكشف بيانات مدرسة أخرى عبر أخطاء التكرار. الاستثناءات: `UNIQUE_WITHOUT_TENANT_ALLOWLIST`.
 - جدول عام خارج `GLOBAL_TABLES`؛ view بلا `security_invoker` أو materialized view؛ أي دالة `SECURITY DEFINER` في public.
-- CREATE على public أو CREATE/TEMPORARY على القاعدة لـ `school_app`/`school_platform`؛ TRUNCATE/TRIGGER/REFERENCES لهما؛ صلاحية لـ `school_platform` على غير `tenants`.
+- CREATE على public أو CREATE/TEMPORARY على القاعدة لأدوار التشغيل الثلاثة؛ TRUNCATE/TRIGGER/REFERENCES لها؛ صلاحية لـ `school_platform` على غير `tenants`؛ صلاحيات `school_app` و`school_auth` على جداول الهوية تختلف عن القائمة المعتمدة.
 
 ## فحص الإقلاع (`database/role-safety.ts`)
 
-`DatabaseModule` و`PlatformModule` يفحصان دور `DATABASE_URL` و`PLATFORM_DATABASE_URL` في `onApplicationBootstrap`. الشروط: ليس superuser، وبلا BYPASSRLS، ولا يملك أي جدول في public ولا هو عضو في دور مالكه. الدور المخالف يوقف الإقلاع برسالة واضحة (`main.ts`: exit 1)، فهو يحمي الإنتاج حيث لا تعمل الاختبارات. القاعدة المتوقفة لا توقف الإقلاع (سلوك الخطوة 00)؛ عندها يُؤجَّل الفحص، و`RoleSafetyGate` يمنع أي استعلام (`withTenant`، `ping`، خدمة المنصة) قبل نجاحه.
+`DatabaseModule` و`PlatformModule` و`AuthModule` تفحص دور `DATABASE_URL` و`PLATFORM_DATABASE_URL` و`AUTH_DATABASE_URL` في `onApplicationBootstrap`. الشروط: ليس superuser، وبلا BYPASSRLS، ولا يملك أي جدول في public ولا هو عضو في دور مالكه. الدور المخالف يوقف الإقلاع برسالة واضحة (`main.ts`: exit 1)، فهو يحمي الإنتاج حيث لا تعمل الاختبارات. القاعدة المتوقفة لا توقف الإقلاع (سلوك الخطوة 00)؛ عندها يُؤجَّل الفحص، و`RoleSafetyGate` يمنع أي استعلام (`withTenant`، `ping`، خدمة المنصة) قبل نجاحه.
 
 ## الصلاحيات المعرّفة
 
-لا شيء بعد (المصادقة والصلاحيات في الخطوة 02).
+لا صلاحيات تفصيلية بعد (02b). الموجود: جلسة موثقة، `is_platform_admin`، `is_owner`.
 
 ## ملاحظات وديون تقنية مؤجلة
 
 - **ترحيلات البيانات العابرة للمدارس:** `school_owner` بلا BYPASSRLS ويخضع لـ FORCE، فلا يرى صفوف الجداول التابعة دون سياق. أي backfill مستقبلي يحتاج قراراً: ضبط السياق لكل مدرسة داخل الترحيل، أو دور صيانة مستقل بـ BYPASSRLS.
 - **الجداول العامة القادمة** (مثل `currencies` في الخطوة 05) تُضاف إلى `GLOBAL_TABLES` في الحارس بقرار صريح في خطة خطوتها.
+- **بيئة تطوير من قبل 02a:** `docker compose up -d` (يعيد الحاويتين لمتغير `SCHOOL_AUTH_PASSWORD`) ثم `pnpm db:roles` (يضيف `school_auth` دون حذف البيانات) ثم `pnpm db:migrate`، وأضف متغيرات `AUTH_*` و`SESSION_*` من `.env.example` إلى `.env`.
+- **تنظيف مؤجل (D-15):** الجلسات المنتهية والملغاة وصفوف `auth_rate_limits` القديمة لا تُحذف (لا DELETE لأي دور تشغيل). يحتاج مهمة صيانة بقرار.
+- **`platform:create-school`** غير ذري (مجمّعان)؛ مقبول لأداة تهيئة.
 - **volume قديم:** الأدوار تُنشأ عند أول تهيئة فقط. بيئة من قبل الخطوة 01 تحتاج `docker compose down -v` ثم `pnpm db:up` و`pnpm db:migrate`، وتحديث `apps/api/.env` من `.env.example`.
 - **الإنتاج:** شغّل `db/init/01-roles.sql` (أو ما يعادله) بكلمات مرور حقيقية قبل الترحيلات؛ الترحيل يفشل عمداً إن غابت الأدوار.
 - **Vitest في api بلا SWC:** على نهج قالب Nest 12. Vitest لا يفحص الأنواع (فحصها في `typecheck`). عند مشكلة metadata تُضاف `unplugin-swc`.
@@ -114,5 +130,5 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 - **Node:** `engines >=24`، وCI على 24. **pnpm:** `allowBuilds` يرفض `@parcel/watcher`.
 - **PostgreSQL 19** في Docker وCI. تحقق من إصدار الاستضافة قبل الإنتاج.
 - **e2e:** يحتاج `playwright install chromium` أول مرة (أو `PW_CHANNEL=msedge|chrome`).
-- **لم يُضف بعد:** تحقق مدخلات zod كـ pipe، helmet، إخفاء `X-Powered-By`، أنواع القاعدة المولّدة، Redis، PWA، مكتبة المكونات (الخطوة 03).
+- **لم يُضف بعد:** helmet، إخفاء `X-Powered-By`، أنواع القاعدة المولّدة، Redis، PWA، مكتبة المكونات (الخطوة 03).
 - **قاعدة الاختبار** على tmpfs: تُفرَّغ عند إعادة إنشاء الحاوية، و`test:integration` يرحّلها في كل تشغيل. المدارس التجريبية تبقى بين التشغيلات (slug عشوائي، ولا حذف).

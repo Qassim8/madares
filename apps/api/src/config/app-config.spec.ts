@@ -4,6 +4,7 @@ const validEnv = {
   WEB_ORIGIN: 'http://localhost:5173',
   DATABASE_URL: 'postgres://school_app:pw@localhost:5440/school_dev?sslmode=disable',
   PLATFORM_DATABASE_URL: 'postgres://school_platform:pw@localhost:5440/school_dev?sslmode=disable',
+  AUTH_DATABASE_URL: 'postgres://school_auth:pw@localhost:5440/school_dev?sslmode=disable',
 };
 
 describe('loadConfig', () => {
@@ -32,6 +33,29 @@ describe('loadConfig', () => {
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
     expect(() => loadConfig({})).toThrow(/WEB_ORIGIN/);
     expect(() => loadConfig({})).toThrow(/PLATFORM_DATABASE_URL/);
+    expect(() => loadConfig({})).toThrow(/AUTH_DATABASE_URL/);
+  });
+
+  it('قيم الجلسات والقفل والمعدل الافتراضية (قرارات الخطوة 02a)', () => {
+    const config = loadConfig(validEnv);
+
+    expect(config.trustProxy).toBeUndefined();
+    expect(config.auth).toMatchObject({
+      poolMax: 5,
+      sessionIdleMinutes: 60,
+      sessionAbsoluteHours: 12,
+      secureCookies: false,
+      loginMaxFailedAttempts: 5,
+      loginLockMinutes: 15,
+      loginRateLimitPerEmail: 10,
+      loginRateLimitPerIp: 100,
+      loginRateWindowMinutes: 15,
+      resetRateLimitPerEmail: 3,
+      resetRateLimitPerIp: 20,
+      resetRateWindowMinutes: 60,
+    });
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'production' }).auth.secureCookies).toBe(true);
+    expect(loadConfig({ ...validEnv, TRUST_PROXY: '1' }).trustProxy).toBe(1);
   });
 
   it('يعامل القيمة الفارغة كأنها غير موجودة', () => {

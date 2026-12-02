@@ -6,7 +6,7 @@ import { createTestApp } from './create-test-app.js';
 import { createTenantDatabase, testDatabaseUrls } from './support/db.js';
 
 /**
- * فحص الإقلاع يحمي الإنتاج حيث لا تعمل الاختبارات: إن ضُبط DATABASE_URL أو PLATFORM_DATABASE_URL
+ * فحص الإقلاع يحمي الإنتاج حيث لا تعمل الاختبارات: إن ضُبط DATABASE_URL أو PLATFORM_DATABASE_URL أو AUTH_DATABASE_URL
  * على دور superuser أو يتجاوز RLS أو يملك الجداول، يرفض التطبيق البدء.
  */
 describe('فحص دور الاتصال عند الإقلاع', () => {
@@ -25,6 +25,12 @@ describe('فحص دور الاتصال عند الإقلاع', () => {
     await expect(
       createTestApp({ PLATFORM_DATABASE_URL: testDatabaseUrls().owner }),
     ).rejects.toMatchObject({ connection: 'PLATFORM_DATABASE_URL', roleName: 'school_owner' });
+  });
+
+  it('يرفض الإقلاع إن كان AUTH_DATABASE_URL بدور المالك', async () => {
+    await expect(
+      createTestApp({ AUTH_DATABASE_URL: testDatabaseUrls().owner }),
+    ).rejects.toMatchObject({ connection: 'AUTH_DATABASE_URL', roleName: 'school_owner' });
   });
 
   it('يقلع بالأدوار الصحيحة', async () => {
@@ -56,6 +62,12 @@ describe('فحص دور الاتصال عند الإقلاع', () => {
     });
     expect(await inspectWith(urls.platform)).toMatchObject({
       roleName: 'school_platform',
+      ownedTables: [],
+    });
+    expect(await inspectWith(urls.auth)).toEqual({
+      roleName: 'school_auth',
+      isSuperuser: false,
+      bypassesRls: false,
       ownedTables: [],
     });
     expect((await inspectWith(urls.owner)).ownedTables).toEqual(

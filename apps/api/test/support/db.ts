@@ -5,8 +5,8 @@ import type { Database } from '../../src/database/database.types.js';
 import { inspectConnectionRole, RoleSafetyGate } from '../../src/database/role-safety.js';
 import { TenantDatabase } from '../../src/database/tenant-database.js';
 
-/** روابط الأدوار الثلاثة على قاعدة الاختبار (يتحقق منها setup-env.ts). */
-export function testDatabaseUrls(): { app: string; platform: string; owner: string } {
+/** روابط الأدوار الأربعة على قاعدة الاختبار (يتحقق منها setup-env.ts). */
+export function testDatabaseUrls(): { app: string; platform: string; auth: string; owner: string } {
   const read = (name: string): string => {
     const value = process.env[name];
     if (!value) throw new Error(`${name} غير مضبوط`);
@@ -15,6 +15,7 @@ export function testDatabaseUrls(): { app: string; platform: string; owner: stri
   return {
     app: read('TEST_DATABASE_URL'),
     platform: read('TEST_PLATFORM_DATABASE_URL'),
+    auth: read('TEST_AUTH_DATABASE_URL'),
     owner: read('TEST_MIGRATION_DATABASE_URL'),
   };
 }
@@ -30,13 +31,21 @@ export async function withClient<T>(url: string, fn: (client: Client) => Promise
   }
 }
 
-/** بدور school_owner: DDL الجداول التجريبية فقط. لا يُستعمل لأي تحقق من العزل. */
+/**
+ * بدور school_owner: DDL الجداول التجريبية، وتجهيز حالات لا يملكها أي دور تشغيل بعد (مثل تعطيل
+ * مستخدم أو عضوية قبل 02b، أو إرجاع وقت جلسة)، وقراءة سجل تدقيق الهوية للتحقق. لا يُستعمل لإثبات العزل.
+ */
 export function asOwner<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   return withClient(testDatabaseUrls().owner, fn);
 }
 
 export function asApp<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   return withClient(testDatabaseUrls().app, fn);
+}
+
+/** بدور school_auth (AuthModule). */
+export function asAuth<T>(fn: (client: Client) => Promise<T>): Promise<T> {
+  return withClient(testDatabaseUrls().auth, fn);
 }
 
 export function asPlatform<T>(fn: (client: Client) => Promise<T>): Promise<T> {

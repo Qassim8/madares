@@ -12,6 +12,17 @@ const PLATFORM_EXCEPT_MODULE = {
   regex: '(^|/)platform/(?!platform\\.module\\.js$)',
   message: PLATFORM_MESSAGE,
 };
+// أوامر CLI (src/cli) تستعمل واجهة المنصة العامة فقط: الوحدة وخدمة المدارس، لا Kysely المنصة.
+const PLATFORM_EXCEPT_PUBLIC = {
+  regex: '(^|/)platform/(?!(platform\\.module|platform-tenants\\.service)\\.js$)',
+  message: PLATFORM_MESSAGE,
+};
+// طبقة قاعدة الهوية (school_auth): password_hash والجلسات. خاصة بـ src/modules/auth (الخطوة 02a).
+const AUTH_INTERNAL = {
+  regex: '(^|/)auth/internal/',
+  message:
+    'src/modules/auth/internal خاص بـ AuthModule (دور school_auth): استعمل @CurrentAuth/@CurrentTenantId.',
+};
 const RAW_DB_MESSAGE =
   'لا وصول خام للقاعدة خارج src/database: استعمل TenantDatabase.withTenant (انظر docs/codebase-map.md).';
 const RAW_DB_FILES = {
@@ -64,16 +75,41 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.node, ...globals.vitest } },
   },
 
-  // api: حدود الوصول لقاعدة البيانات (الخطوة 01). يكررها اختبار src/architecture.spec.ts.
+  // api: حدود الوصول لقاعدة البيانات (الخطوتان 01 و02a). يكررها اختبار src/architecture.spec.ts.
   // - وحدات الأعمال لا تصل إلى pg أو Kysely الخام أو مفاتيح الحقن الداخلية: TenantDatabase فقط.
-  // - لا شيء خارج src/platform يستورد منه، إلا AppModule لـ platform.module.js وحده.
+  // - لا شيء خارج src/platform يستورد منه، إلا AppModule لـ platform.module.js وحده (وأوامر CLI).
+  // - لا شيء خارج src/modules/auth يستورد من auth/internal (password_hash والجلسات).
   {
     files: ['apps/api/src/**/*.ts'],
     ignores: ['apps/api/src/platform/**', 'apps/api/src/database/**', 'apps/api/src/app.module.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
+        { paths: RAW_DB_PATHS, patterns: [PLATFORM_ANY, RAW_DB_FILES, AUTH_INTERNAL] },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/modules/auth/**/*.ts'],
+    ignores: ['apps/api/src/modules/auth/internal/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
         { paths: RAW_DB_PATHS, patterns: [PLATFORM_ANY, RAW_DB_FILES] },
+      ],
+    },
+  },
+  {
+    // مثل src/database: الوحيد خارجها المسموح له بـ create-pool وKysely (اتصال school_auth).
+    files: ['apps/api/src/modules/auth/internal/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [PLATFORM_ANY] }] },
+  },
+  {
+    files: ['apps/api/src/cli/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: RAW_DB_PATHS, patterns: [PLATFORM_EXCEPT_PUBLIC, RAW_DB_FILES, AUTH_INTERNAL] },
       ],
     },
   },

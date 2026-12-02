@@ -3,9 +3,12 @@ import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * حدود الوصول لقاعدة البيانات (الخطوة 01)، بجانب قاعدة no-restricted-imports في ESLint:
- * 1) لا شيء خارج src/platform يستورد منه، إلا app.module.ts لـ platform/platform.module.js وحده.
- * 2) لا وصول خام للقاعدة (pg، create-pool، database.tokens) خارج src/database وsrc/platform.
+ * حدود الوصول لقاعدة البيانات (الخطوتان 01 و02a)، بجانب قاعدة no-restricted-imports في ESLint:
+ * 1) لا شيء خارج src/platform يستورد منه، إلا app.module.ts لـ platform/platform.module.js وحده،
+ *    وأوامر CLI (src/cli) لـ platform.module.js وplatform-tenants.service.js فقط.
+ * 2) لا وصول خام للقاعدة (pg، create-pool، database.tokens) خارج src/database وsrc/platform
+ *    وsrc/modules/auth/internal.
+ * 3) لا شيء خارج src/modules/auth يستورد من auth/internal (دور school_auth: password_hash والجلسات).
  */
 const THIS_FILE = fileURLToPath(import.meta.url);
 const SRC_DIR = dirname(THIS_FILE);
@@ -19,6 +22,12 @@ const IMPORT_PATTERNS = [
 ];
 
 const RAW_DB_TARGETS = ['database/create-pool.js', 'database/database.tokens.js'];
+const CLI_PLATFORM_TARGETS = [
+  'platform/platform.module.js',
+  'platform/platform-tenants.service.js',
+];
+const AUTH_DIR = 'modules/auth/';
+const AUTH_INTERNAL_DIR = 'modules/auth/internal/';
 
 function listSourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -60,14 +69,26 @@ function findBoundaryViolations(files: SourceFiles): string[] {
   for (const [importer, target] of collectImports(files)) {
     const inPlatform = importer.startsWith('platform/');
     const inDatabase = importer.startsWith('database/');
+    const inAuthInternal = importer.startsWith(AUTH_INTERNAL_DIR);
 
     if (target.startsWith('platform/') && !inPlatform) {
-      const allowed = importer === 'app.module.ts' && target === 'platform/platform.module.js';
+      const allowed =
+        (importer === 'app.module.ts' && target === 'platform/platform.module.js') ||
+        (importer.startsWith('cli/') && CLI_PLATFORM_TARGETS.includes(target));
       if (!allowed) violations.push(`${importer} → ${target} (مسار المنصة خاص بـ PlatformModule)`);
     }
 
-    if (!inPlatform && !inDatabase && (target === 'pg' || RAW_DB_TARGETS.includes(target))) {
+    if (
+      !inPlatform &&
+      !inDatabase &&
+      !inAuthInternal &&
+      (target === 'pg' || RAW_DB_TARGETS.includes(target))
+    ) {
       violations.push(`${importer} → ${target} (وصول خام للقاعدة؛ استعمل TenantDatabase)`);
+    }
+
+    if (target.startsWith(AUTH_INTERNAL_DIR) && !importer.startsWith(AUTH_DIR)) {
+      violations.push(`${importer} → ${target} (طبقة قاعدة الهوية خاصة بـ AuthModule)`);
     }
   }
   return violations;
@@ -102,6 +123,22 @@ describe('حدود الوصول لقاعدة البيانات', () => {
         "import { PlatformTenantsService } from './platform/platform-tenants.service.js';",
       ],
       ['database/tenant-database.ts', "import { createKysely } from './create-pool.js';"],
+      ['modules/grades/grades.service.ts', "import { AuthDb } from '../auth/internal/auth-db.js';"],
+      ['modules/auth/auth.service.ts', "import { AuthDb } from './internal/auth-db.js';"],
+      [
+        'modules/auth/internal/auth-db.ts',
+        "import { createKysely } from '../../../database/create-pool.js';",
+      ],
+      ['modules/auth/raw.ts', "import { Pool } from 'pg';"],
+      [
+        'cli/commands.ts',
+        "import { PlatformTenantsService } from '../platform/platform-tenants.service.js';",
+      ],
+      ['cli/raw-platform.ts', "import { PLATFORM_KYSELY } from '../platform/platform-db.js';"],
+      [
+        'cli/raw-auth.ts',
+        "import { findUserByEmail } from '../modules/auth/internal/auth-store.js';",
+      ],
     ]);
 
     expect(findBoundaryViolations(fake)).toEqual([
@@ -110,6 +147,10 @@ describe('حدود الوصول لقاعدة البيانات', () => {
       'modules/x/x.ts → platform/platform-db.js (مسار المنصة خاص بـ PlatformModule)',
       'modules/y/y.ts → database/database.tokens.js (وصول خام للقاعدة؛ استعمل TenantDatabase)',
       'app.module.ts → platform/platform-tenants.service.js (مسار المنصة خاص بـ PlatformModule)',
+      'modules/grades/grades.service.ts → modules/auth/internal/auth-db.js (طبقة قاعدة الهوية خاصة بـ AuthModule)',
+      'modules/auth/raw.ts → pg (وصول خام للقاعدة؛ استعمل TenantDatabase)',
+      'cli/raw-platform.ts → platform/platform-db.js (مسار المنصة خاص بـ PlatformModule)',
+      'cli/raw-auth.ts → modules/auth/internal/auth-store.js (طبقة قاعدة الهوية خاصة بـ AuthModule)',
     ]);
   });
 });

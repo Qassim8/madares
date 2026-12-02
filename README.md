@@ -26,13 +26,14 @@ pnpm dev
 
 ## أدوار قاعدة البيانات
 
-`pnpm db:up` ينشئ في كل حاوية ثلاثة أدوار تلقائياً (`db/init/01-roles.sql`)، ولكل منها متغير في `apps/api/.env`:
+`pnpm db:up` ينشئ في كل حاوية أربعة أدوار تلقائياً (`db/init/01-roles.sql`)، ولكل منها متغير في `apps/api/.env`:
 
 | الدور             | المتغير                  | الاستعمال                                       |
 | ----------------- | ------------------------ | ----------------------------------------------- |
 | `school_owner`    | `MIGRATION_DATABASE_URL` | الترحيلات فقط (`pnpm db:migrate`)، يملك الجداول |
 | `school_app`      | `DATABASE_URL`           | التطبيق؛ ليس مالكاً ولا يتجاوز عزل المدارس (RLS) |
 | `school_platform` | `PLATFORM_DATABASE_URL`  | عمليات مدير المنصة على جدول `tenants` فقط       |
+| `school_auth`     | `AUTH_DATABASE_URL`      | الدخول والجلسات فقط؛ وحده يقرأ جداول المستخدمين |
 
 ولقاعدة الاختبار النظائر نفسها بالبادئة `TEST_`. كلمات المرور في `docker-compose.yml` و`.env.example` للتطوير فقط.
 
@@ -44,6 +45,37 @@ Copy-Item apps/api/.env.example apps/api/.env
 pnpm db:up
 pnpm db:migrate
 ```
+
+**ترقية بيئة من قبل الخطوة 02a** (دون حذف البيانات): أضف متغيرات `AUTH_*` و`SESSION_*` من `.env.example` إلى `apps/api/.env`، ثم:
+
+```powershell
+docker compose up -d
+pnpm db:roles
+pnpm db:migrate
+```
+
+## التهيئة الأولى (مدير المنصة وأول مدرسة)
+
+لا تسجيل ذاتي ولا بريد. الحسابات الأولى تُنشأ من سطر الأوامر على القاعدة المحددة في `apps/api/.env`.
+كل أمر يطبع **كلمة مرور مؤقتة مرة واحدة**، صالحة 24 ساعة، ويُجبر صاحبها على تغييرها عند أول دخول. انسخها وسلّمها لصاحبها مباشرة؛ لا تُخزن إلا مجزأة ولا يمكن عرضها مرة ثانية.
+
+```powershell
+pnpm platform:bootstrap --email admin@example.test --name "مدير المنصة"
+```
+
+يُنشئ أول مدير منصة، ويرفض التشغيل إن وُجد مدير منصة من قبل.
+
+```powershell
+pnpm platform:create-school --name "مدرسة النموذج" --slug namozaj --timezone Asia/Riyadh --owner-email owner@example.test --owner-name "مالك المدرسة"
+```
+
+يُنشئ مدرسة ومالكها (البريد والـ slug يجب ألا يكونا مستعملين).
+
+```powershell
+pnpm platform:reset-admin-password --email admin@example.test
+```
+
+لمدير منصة نسي كلمته: كلمة مؤقتة جديدة، وفك القفل، وإنهاء كل جلساته.
 
 ## الأوامر الأساسية
 
@@ -57,6 +89,7 @@ pnpm db:migrate
 | `pnpm test:e2e`                             | اختبار Playwright (يبني أولاً)                                                |
 | `pnpm db:up` / `db:migrate` / `db:rollback` | تشغيل القواعد / تطبيق الترحيلات / التراجع عن آخر ترحيل (بدور `school_owner`) |
 | `pnpm db:new <name>`                        | إنشاء ملف ترحيل جديد في `db/migrations`                                      |
+| `pnpm db:roles`                             | إعادة تشغيل `db/init/01-roles.sql` على قاعدة التطوير (يضيف الأدوار الناقصة)  |
 
 قاعدة التطوير على المنفذ 5440 وقاعدة الاختبار على 5441 (لا تتعارضان مع PostgreSQL محلي على 5432).
 

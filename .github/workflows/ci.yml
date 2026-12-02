@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 # قاعدة الاختبار هي خدمة postgres-test من docker-compose.yml نفسها (المنفذ 5441)،
-# فتُنشأ الأدوار school_owner/school_app/school_platform بسكربت db/init نفسه المستعمل محلياً،
+# فتُنشأ الأدوار school_owner/school_app/school_platform/school_auth بسكربت db/init نفسه المستعمل محلياً،
 # وروابط الاتصال تأتي من apps/api/.env.example دون تجاوز.
 
 jobs:
