@@ -9,6 +9,7 @@ const envSchema = z.object({
   WEB_ORIGIN: z.url(),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  PLATFORM_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 });
 
 export interface AppConfig {
@@ -18,8 +19,11 @@ export interface AppConfig {
   logLevel: (typeof LOG_LEVELS)[number];
   /** أصل الواجهة الوحيد المسموح له عبر CORS. */
   webOrigin: string;
+  /** اتصال school_app: كل وصول التطبيق لبيانات المدارس (عبر TenantDatabase.withTenant). */
   databaseUrl: string;
   dbPoolMax: number;
+  /** اتصال school_platform: يقرؤه PlatformModule وحده (جدول tenants). */
+  platformDatabaseUrl: string;
 }
 
 /** يُرمى عند نقص متغير بيئة أو عدم صلاحيته. رسالته جاهزة للعرض على المشغّل. */
@@ -64,5 +68,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: data.WEB_ORIGIN,
     databaseUrl: data.DATABASE_URL,
     dbPoolMax: data.DB_POOL_MAX,
+    platformDatabaseUrl: data.PLATFORM_DATABASE_URL,
   };
 }

@@ -6,16 +6,24 @@ import { defineConfig, devices } from '@playwright/test';
 const API_PORT = 3100;
 const WEB_PORT = 4173;
 
-// قاعدة الاختبار: من البيئة، ثم من apps/api/.env، ثم قيمة docker-compose الافتراضية.
-function resolveTestDatabaseUrl(): string {
-  const fromEnv = process.env['TEST_DATABASE_URL'];
+// روابط قاعدة الاختبار: من البيئة، ثم من apps/api/.env، ثم قيم docker-compose الافتراضية.
+const DEFAULT_TEST_URLS = {
+  TEST_DATABASE_URL:
+    'postgres://school_app:school_app_dev@localhost:5441/school_test?sslmode=disable',
+  TEST_PLATFORM_DATABASE_URL:
+    'postgres://school_platform:school_platform_dev@localhost:5441/school_test?sslmode=disable',
+} as const;
+
+function resolveTestUrl(name: keyof typeof DEFAULT_TEST_URLS): string {
+  const fromEnv = process.env[name];
   if (fromEnv) return fromEnv;
   const apiEnvPath = new URL('../api/.env', import.meta.url);
   if (existsSync(apiEnvPath)) {
     const parsed = parseEnv(readFileSync(apiEnvPath, 'utf8'));
-    if (parsed['TEST_DATABASE_URL']) return parsed['TEST_DATABASE_URL'];
+    const value = parsed[name];
+    if (value) return value;
   }
-  return 'postgres://school:school@localhost:5441/school_test?sslmode=disable';
+  return DEFAULT_TEST_URLS[name];
 }
 
 const isCI = Boolean(process.env['CI']);
@@ -49,7 +57,8 @@ export default defineConfig({
         PORT: String(API_PORT),
         LOG_LEVEL: 'warn',
         WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
-        DATABASE_URL: resolveTestDatabaseUrl(),
+        DATABASE_URL: resolveTestUrl('TEST_DATABASE_URL'),
+        PLATFORM_DATABASE_URL: resolveTestUrl('TEST_PLATFORM_DATABASE_URL'),
       },
     },
     {

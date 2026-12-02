@@ -1,19 +1,17 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ERROR_CODES, type HealthResponse } from '@school/shared';
-import { sql } from 'kysely';
 import { AppException } from '../../common/app.exception.js';
-import type { Db } from '../../database/database.types.js';
-import { KYSELY } from '../../database/database.module.js';
+import { DatabaseHealth } from '../../database/database-health.js';
 
 @Injectable()
 export class HealthService {
   private readonly logger = new Logger(HealthService.name);
 
-  constructor(@Inject(KYSELY) private readonly db: Db) {}
+  constructor(@Inject(DatabaseHealth) private readonly database: DatabaseHealth) {}
 
   async check(): Promise<HealthResponse> {
     try {
-      await sql`select 1`.execute(this.db);
+      await this.database.ping();
     } catch (error) {
       this.logger.warn(
         `فشل فحص قاعدة البيانات: ${error instanceof Error ? error.message : String(error)}`,

@@ -11,37 +11,24 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # قاعدة الاختبار هي خدمة PostgreSQL أدناه. المتغير يتقدم على قيمة .env.example.
-  TEST_DATABASE_URL: postgres://school:school@localhost:5432/school_test?sslmode=disable
+# قاعدة الاختبار هي خدمة postgres-test من docker-compose.yml نفسها (المنفذ 5441)،
+# فتُنشأ الأدوار school_owner/school_app/school_platform بسكربت db/init نفسه المستعمل محلياً،
+# وروابط الاتصال تأتي من apps/api/.env.example دون تجاوز.
 
 jobs:
   verify:
     name: lint · typecheck · test · build
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:19-alpine
-        env:
-          POSTGRES_USER: school
-          POSTGRES_PASSWORD: school
-          POSTGRES_DB: school_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U school -d school_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v7
+      - name: Start test database (same roles as local)
+        run: docker compose up -d --wait postgres-test
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # dbmate يتطلب وجود الملف؛ قيم البيئة أعلاه تتقدم على محتواه.
       - run: cp apps/api/.env.example apps/api/.env
       - run: pnpm lint
       - run: pnpm format:check
@@ -53,22 +40,10 @@ jobs:
   e2e:
     name: e2e (Playwright smoke)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:19-alpine
-        env:
-          POSTGRES_USER: school
-          POSTGRES_PASSWORD: school
-          POSTGRES_DB: school_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U school -d school_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v7
+      - name: Start test database (same roles as local)
+        run: docker compose up -d --wait postgres-test
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
