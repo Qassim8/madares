@@ -15,6 +15,8 @@ export const PERMISSIONS = {
   },
   'roles.read': { description: 'عرض الأدوار وصلاحياتها وكتالوج الصلاحيات' },
   'roles.manage': { description: 'إنشاء الأدوار المخصصة وتعديلها وحذفها' },
+  'settings.read': { description: 'عرض إعدادات المدرسة: أيام الدوام والعطلات والإجازات' },
+  'settings.manage': { description: 'تعديل أيام الدوام وإدارة العطلات والإجازات' },
 } as const satisfies Record<string, { description: string }>;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -60,13 +62,20 @@ export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
     systemKey: 'general_manager',
     name: 'المدير العام',
     description: 'الإشراف على العمليات والتقارير وفق ما يسمح به المالك',
-    permissions: ['roles.read', 'users.manage', 'users.read', 'users.reset_password'],
+    permissions: [
+      'roles.read',
+      'settings.manage',
+      'settings.read',
+      'users.manage',
+      'users.read',
+      'users.reset_password',
+    ],
   },
   {
     systemKey: 'branch_manager',
     name: 'مدير الفرع',
     description: 'متابعة الطلاب والموظفين والحضور والجداول والتقارير',
-    permissions: ['users.read'],
+    permissions: ['settings.read', 'users.read'],
   },
   {
     systemKey: 'accountant',

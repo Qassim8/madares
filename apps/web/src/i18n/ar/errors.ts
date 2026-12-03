@@ -27,6 +27,7 @@ export const errors: Partial<Record<ErrorCode | ClientOnlyCode, string>> & { fal
   LAST_PERMISSION_HOLDER: 'أنت آخر من يملك هذه الصلاحية بجانب المالك، فلا يمكنك إزالتها عن نفسك.',
   MEMBER_ALREADY_EXISTS: 'هذا البريد عضو في المدرسة بالفعل.',
   ROLE_NOT_FOUND: 'الدور غير موجود.',
+  HOLIDAY_NOT_FOUND: 'العطلة غير موجودة.',
   ROLE_NAME_TAKEN: 'يوجد دور بهذا الاسم.',
   ROLE_IN_USE: 'لا يمكن حذف دور مسند إلى أعضاء. أزله عنهم أولاً.',
   SYSTEM_ROLE_PROTECTED: 'الأدوار الافتراضية لا تُحذف.',

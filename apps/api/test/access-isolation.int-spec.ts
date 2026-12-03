@@ -1,5 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
-import type { ApiErrorBody, RoleView, SchoolMember, SchoolResetRequestView } from '@school/shared';
+import type {
+  ApiErrorBody,
+  RoleView,
+  SchoolMembersPage,
+  SchoolResetRequestView,
+} from '@school/shared';
 import { createTestApp } from './create-test-app.js';
 import { TestClient } from './support/auth.js';
 import { asApp, asOwner } from './support/db.js';
@@ -58,7 +63,7 @@ describe('عزل إدارة المستخدمين والأدوار بين مدر�
   };
 
   it('القوائم في A لا تُظهر أعضاء B ولا أدوارها ولا طلباتها', async () => {
-    const users = (await ownerA.get('/api/users').expect(200)).body as SchoolMember[];
+    const users = ((await ownerA.get('/api/users').expect(200)).body as SchoolMembersPage).items;
     expect(users.map((u) => u.userId)).not.toContain(memberOfB.id);
     expect(users.map((u) => u.userId)).toContain(memberOfA);
 

@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { ApiErrorBody, CreateSchoolUserResponse, SchoolMember } from '@school/shared';
+import type { ApiErrorBody, CreateSchoolUserResponse, SchoolMembersPage } from '@school/shared';
 import { createTestApp } from './create-test-app.js';
 import { createTestUser, TestClient, uniqueEmail } from './support/auth.js';
 import { asOwner } from './support/db.js';
@@ -85,7 +85,9 @@ describe('إدارة المستخدمين داخل المدرسة المختار
     });
 
     it('يظهر في القائمة بدوره وحالته، والتدقيق يسجّل المنفذ', async () => {
-      const list = (await ownerA.get('/api/users').expect(200)).body as SchoolMember[];
+      const list = (
+        (await ownerA.get('/api/users?pageSize=100').expect(200)).body as SchoolMembersPage
+      ).items;
       const member = list.find((m) => m.userId === created.userId);
       expect(member).toMatchObject({
         email: email.toLowerCase(),
@@ -174,7 +176,9 @@ describe('إدارة المستخدمين داخل المدرسة المختار
       expect((blocked.body as ApiErrorBody).code).toBe('SCHOOL_NOT_SELECTED');
       await client.post('/api/auth/select-school', { schoolId: tenantA }).expect(403);
 
-      const list = (await ownerA.get('/api/users').expect(200)).body as SchoolMember[];
+      const list = (
+        (await ownerA.get('/api/users?pageSize=100').expect(200)).body as SchoolMembersPage
+      ).items;
       expect(list.find((m) => m.userId === staff.id)?.status).toBe('disabled');
 
       await ownerA.post(`/api/users/${staff.id}/enable`, { reason: 'عاد للعمل' }).expect(204);

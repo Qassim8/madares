@@ -76,6 +76,8 @@ describe('permissions في GET /api/auth/me (الخطوة 03)', () => {
       .body as AuthMeResponse;
     expect(inB.permissions).toEqual([
       'roles.read',
+      'settings.manage',
+      'settings.read',
       'users.manage',
       'users.read',
       'users.reset_password',

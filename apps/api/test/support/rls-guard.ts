@@ -62,6 +62,8 @@ export const BRANCH_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   roles: 'صلاحيات: الأدوار على مستوى المدرسة',
   membership_roles: 'صلاحيات: إسناد الأدوار، ونطاق branch يُفعَّل في 1.2',
   audit_logs: 'تدقيق على مستوى المدرسة',
+  school_work_settings: 'إعدادات المدرسة (ORG-010): الفرع الرئيسي يرثها، والتجاوز لكل فرع في 1.2',
+  school_holidays: 'عطلات المدرسة (ORG-010): الفرع الرئيسي يرثها، والتجاوز لكل فرع في 1.2',
 };
 
 /** التعبير القياسي لسياسة العزل كما يعيده pg_get_expr. */

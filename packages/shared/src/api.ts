@@ -38,6 +38,8 @@ export const ERROR_CODES = {
   /** إعادة التعيين ليست لهذه المدرسة (عضويات أخرى، مالك، مدير منصة): تُعالج عبر المنصة. */
   RESET_ROUTED_TO_PLATFORM: 'RESET_ROUTED_TO_PLATFORM',
   RESET_REQUEST_NOT_OPEN: 'RESET_REQUEST_NOT_OPEN',
+  // إعدادات المدرسة (الخطوة 04)
+  HOLIDAY_NOT_FOUND: 'HOLIDAY_NOT_FOUND',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

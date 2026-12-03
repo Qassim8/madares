@@ -78,6 +78,26 @@ export interface BranchesTable {
   updated_at: Generated<Date>;
 }
 
+/** أيام دوام المدرسة (04): صف واحد لكل مدرسة. غيابه = الافتراضي في الخدمة. */
+export interface SchoolWorkSettingsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  work_days: number[];
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+/** عطلات المدرسة وإجازاتها (04). التاريخان نصان بصيغة YYYY-MM-DD. */
+export interface SchoolHolidaysTable {
+  id: Generated<string>;
+  tenant_id: string;
+  name: string;
+  starts_on: ColumnType<string, string, string>;
+  ends_on: ColumnType<string, string, string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export type ScopeTypeColumn = 'tenant';
 
 /** ربط عضوية بدور ونطاق (02b). school_app يقرأ فقط؛ الكاتب الوحيد school_auth (AuthModule). */
@@ -103,6 +123,8 @@ export interface Database {
   roles: RolesTable;
   membership_roles: MembershipRolesTable;
   branches: BranchesTable;
+  school_work_settings: SchoolWorkSettingsTable;
+  school_holidays: SchoolHolidaysTable;
 }
 
 /** Kysely الخام لدور school_app. داخلي لـ DatabaseModule، لا يُحقن في وحدات الأعمال. */
