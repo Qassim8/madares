@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('الصفحة الرئيسية بالعربية وRTL وتعرض حالة الخادم وقاعدة البيانات', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/status');
 
   const html = page.locator('html');
   await expect(html).toHaveAttribute('lang', 'ar');

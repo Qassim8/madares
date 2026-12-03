@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AuthMeResponse } from '@school/shared';
+import type { AuthMeResponse, PermissionKey } from '@school/shared';
+import { permissionSet } from '../access/effective-permissions.js';
 import type { AppConfig } from '../../config/app-config.js';
 import { APP_CONFIG } from '../../config/config.module.js';
 import type { AuthContext, RequestMeta } from './auth-context.js';
@@ -13,7 +14,13 @@ import {
 import { burnPasswordCheck, hashPassword, verifyPassword } from './crypto/password-hasher.js';
 import { checkPasswordPolicy } from './crypto/password-policy.js';
 import { generateSessionToken, hashSessionToken, rateLimitKey } from './crypto/session-token.js';
-import { AuthDb, setUserContext, type AuthTransaction } from './internal/auth-db.js';
+import { loadMemberPermissions } from './internal/admin-store.js';
+import {
+  AuthDb,
+  setTenantContext,
+  setUserContext,
+  type AuthTransaction,
+} from './internal/auth-db.js';
 import {
   findUserByEmail,
   findUserById,
@@ -283,6 +290,15 @@ export class AuthService {
   ): Promise<AuthMeResponse> {
     await setUserContext(trx, user.id);
     const schools = await listActiveSchools(trx, user.id);
+    // الصلاحيات للإخفاء في الواجهة فقط؛ الخادم يفحصها بنفسه عند كل طلب. آخر خطوة لأن
+    // setTenantContext يقصر سياسات القراءة على أعضاء المدرسة.
+    let permissions: PermissionKey[] = [];
+    if (selectedSchoolId !== null) {
+      await setTenantContext(trx, selectedSchoolId);
+      permissions = [
+        ...permissionSet(await loadMemberPermissions(trx, selectedSchoolId, user.id)),
+      ].sort();
+    }
     return {
       user: {
         id: user.id,
@@ -293,6 +309,7 @@ export class AuthService {
       mustChangePassword: user.mustChangePassword,
       schools,
       selectedSchoolId,
+      permissions,
     };
   }
 }
