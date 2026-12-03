@@ -1,7 +1,7 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import type { Tenant } from '../database/database.types.js';
-import { DefaultRolesService } from '../modules/access/default-roles.service.js';
 import { AuthAdminError, AuthAdminService } from '../modules/auth/auth-admin.service.js';
+import { SchoolProvisioningService } from '../modules/branches/school-provisioning.service.js';
 import { PlatformTenantsService } from '../platform/platform-tenants.service.js';
 
 export { AuthAdminError };
@@ -52,8 +52,8 @@ export async function createSchoolWithOwner(
   });
 
   try {
-    // الأدوار الافتراضية (02b) قبل المالك. لا تكرر الموجود، فإعادة المحاولة آمنة.
-    await app.get(DefaultRolesService).seed(tenant.id);
+    // الأدوار الافتراضية (02b) والفرع الرئيسي المخفي (04) قبل المالك. إعادة المحاولة آمنة.
+    await app.get(SchoolProvisioningService).provision(tenant.id);
     const owner = await admin.createSchoolOwner({
       tenantId: tenant.id,
       email: input.ownerEmail,

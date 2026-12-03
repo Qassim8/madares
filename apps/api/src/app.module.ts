@@ -8,6 +8,7 @@ import { APP_CONFIG, ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AccessModule } from './modules/access/access.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { BranchesModule } from './modules/branches/branches.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { PlatformModule } from './platform/platform.module.js';
@@ -23,6 +24,7 @@ import { PlatformModule } from './platform/platform.module.js';
     PlatformModule,
     AuthModule,
     AccessModule,
+    BranchesModule,
     HealthModule,
     UsersModule,
   ],

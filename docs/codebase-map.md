@@ -8,12 +8,10 @@
 
 | الخطوة            | الحالة | ملاحظة                                                                                    |
 | ----------------- | ------ | ----------------------------------------------------------------------------------------- |
-| 00 الأساس والبيئة | منفّذة | api وweb وdb وCI تعمل. لا ميزة أعمال                                                      |
-| 01 عزل المدارس    | منفّذة | أدوار القاعدة، `tenants`، نمط RLS، `withTenant`، الحارس. `docs/features/STEP-01-*.md`     |
-| 02a الهوية والجلسات | منفّذة | `school_auth`، المستخدمون والعضويات والجلسات، الدخول، Guard عام، CLI. `docs/features/STEP-02a-*.md` |
-| 02b الأدوار والمستخدمون | منفّذة | الكتالوج، `roles`/`membership_roles`، `@RequirePermission`، منع التصعيد، المستخدمون، معالجة طلبات الاستعادة. `docs/features/STEP-02b-*.md` |
+| 00–01 الأساس والعزل | منفّذة | أدوار القاعدة، `tenants`، نمط RLS، `withTenant`، الحارس. `docs/features/STEP-01-*.md`     |
+| 02a–02b الهوية والأدوار | منفّذة | `school_auth`، المستخدمون والجلسات والدخول وCLI، الكتالوج، `roles`/`membership_roles`، `@RequirePermission`، منع التصعيد، معالجة طلبات الاستعادة. `docs/features/STEP-02a-*.md`، `STEP-02b-*.md` |
 | 03 هيكل الواجهة   | منفّذة | الرموز والمكونات وعميل API والدخول وتغيير كلمة المرور واختيار المدرسة والهيكل العام. `docs/features/STEP-03-*.md` |
-| 04 فما بعد        | —      | —                                                                                         |
+| 04 الفرع الخفي والإعدادات | جارية | `branches` وفرع رئيسي مخفي لكل مدرسة (DEC-020)، ثم المستخدمون والأدوار والإعدادات. `docs/features/STEP-04-*.md` |
 
 ## الهيكل
 
@@ -62,20 +60,23 @@ apps/web/e2e/           smoke وauth-flow (Playwright)، support/seed.ts: تجه
 - **جداول الهوية:** لا تُقرأ ولا تُكتب إلا من `modules/auth` (دور `school_auth`). وحدة تحتاج اسم مستخدم تستعمل `SchoolMembersDirectory.list(tenantId)` (يصدّرها AuthModule)، لا صلاحية لـ `school_app`. تعديل مستخدم آخر بسياق مدرسة يحتاج `setTargetUserContext` (`app.target_user_id`، لا `app.user_id`) وتسمح به القاعدة فقط إن كان توجيهه `school` لهذه المدرسة.
 - **فحص برمجي للصلاحية:** `PermissionService` (عام): `has`/`assertIn(trx, …)`/`allowedScopes` (النطاقات لتصفية البيانات حسب الفرع لاحقاً). داخل معاملة تغيّر صلاحيات: `lockIn(trx, tenantId)` أولاً (قفل `access:<tenant>`)، ثم الفحص، ثم الكتابة. التدقيق: `writeAuditLog(trx, {tenantId, actorUserId, action, entityType, entityId, reason, before, after})`.
 - **صلاحية جديدة في خطوة قادمة:** (1) أضفها إلى `PERMISSIONS` في `packages/shared/src/permissions.ts` (`module.action` أو `module.resource.action`، ووصف عربي). (2) إن كانت لدور افتراضي: أضفها إلى `DEFAULT_ROLES` **و**`CREATE OR REPLACE FUNCTION app_seed_default_roles()` في ترحيل الخطوة. (3) المدارس القائمة: في الترحيل نفسه `UPDATE roles SET permissions = …` للدور الافتراضي لكل مدرسة بنمط الزرع في `20261204000000_roles_permissions.sql` (NO FORCE على `tenants` لقراءة المعرفات، ثم FORCE، ثم سياق كل مدرسة)، ولا تلمس الأدوار المخصصة. اختبار `access-db-policies` يقارن الزرع بـ `DEFAULT_ROLES`.
-- **نطاق جديد (branch/grade/route):** وسّع `membership_roles_scope_type_check` و`PermissionScopeType` و`toScope` في `effective-permissions.ts`، وأضف عموداً مولّداً بمفتاح مركب حقيقي: `branch_id uuid GENERATED ALWAYS AS (CASE WHEN scope_type = 'branch' THEN scope_id END) STORED` + `FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, id)`. **ومنع التصعيد يصبح على (الصلاحية + النطاق):** `canManageTarget` و`missingPermissions` في `access/escalation.ts` تقارنان الأسماء فقط الآن (صحيح لـ `tenant` وحده)؛ مع أي نطاق آخر يجب أن يساوي نطاقُ المنفذ نطاقَ الهدف أو يحتويه، وإلا أدار مدير فرع مستخدمي فرع آخر. فعّل الاختبارات المعلّقة (`it.skip`، الخطوة 04) في `escalation.spec.ts`.
+- **نطاق جديد (branch/grade/route):** وسّع `membership_roles_scope_type_check` و`PermissionScopeType` و`toScope` في `effective-permissions.ts`، وأضف عموداً مولّداً بمفتاح مركب حقيقي (`branches` موجود منذ 04؛ نطاق `branch` مؤجل إلى 1.2، DEC-020): `branch_id uuid GENERATED ALWAYS AS (CASE WHEN scope_type = 'branch' THEN scope_id END) STORED` + `FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, id)`. **ومنع التصعيد يصبح على (الصلاحية + النطاق):** `canManageTarget` و`missingPermissions` في `access/escalation.ts` تقارنان الأسماء فقط الآن (صحيح لـ `tenant` وحده)؛ مع أي نطاق آخر يجب أن يساوي نطاقُ المنفذ نطاقَ الهدف أو يحتويه، وإلا أدار مدير فرع مستخدمي فرع آخر. فعّل الاختبارات المعلّقة (`it.skip`، الإصدار 1.2) في `escalation.spec.ts`.
 - **مسار المنصة:** `src/platform` خاص بـ `PlatformModule`. لا يستورد منه أحد إلا `app.module.ts` و`cli/` (لـ `platform.module.js`؛ والـ CLI أيضاً `platform-tenants.service.js`). دور `school_platform` لا يرى إلا `tenants`.
 - **جدول تابع لمدرسة (كل جدول تشغيلي)** (لا UNIQUE دون `tenant_id`: استعمل `UNIQUE (tenant_id, code)`):
   ```sql
   CREATE TABLE students (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id uuid NOT NULL REFERENCES tenants (id),
+    branch_id uuid NOT NULL,                    -- إلزامي (DEC-020): يفرضه الحارس
     ...,
-    UNIQUE (tenant_id, id)                      -- يمكّن المفاتيح المركبة
+    UNIQUE (tenant_id, id),                     -- يمكّن المفاتيح المركبة
+    FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, id)
   );
   SELECT app_enable_tenant_isolation('students'); -- يتحقق من النمط ثم ENABLE+FORCE RLS وسياسة tenant_isolation
   -- ربط بين جدولين تابعين: مفتاح مركب، فلا يُربط سجل بسجل من مدرسة أخرى
   -- FOREIGN KEY (tenant_id, student_id) REFERENCES students (tenant_id, id)
   ```
+  **`branch_id` إلزامي (DEC-020):** كل مدرسة لها فرع رئيسي مخفي، والقيمة الافتراضية في الخدمات `BranchesService.mainBranchId(trx)` (وحدة `modules/branches`، عامة)، ولا تُقبل من جسم الطلب قبل 1.2. المعفى بقرار مكتوب فقط: `BRANCH_EXEMPT_TABLES` في الحارس (هوية وصلاحيات وتدقيق وإعدادات مدرسة). مدرسة جديدة: `SchoolProvisioningService.provision` (أدوار + فرع). اختبارات المدارس: `createTestTenant`/`createTenantPair` يضيفان الفرع.
   الصلاحيات تأتي تلقائياً (DEFAULT PRIVILEGES: SELECT/INSERT/UPDATE/DELETE لـ `school_app`). **جدول مالي:** أضف `REVOKE DELETE ON <table> FROM school_app;`. `updated_at`: `CREATE TRIGGER ... BEFORE UPDATE ... EXECUTE FUNCTION app_set_updated_at()`. في `down`: `DROP TABLE` يكفي.
 - **جدول عام (بلا tenant_id):** يحتاج قراراً صريحاً في خطة خطوته، ثم إضافته إلى `GLOBAL_TABLES` في `test/support/rls-guard.ts`.
 - **دالة جديدة:** لا EXECUTE لأحد افتراضياً؛ امنحها صراحة. لا `SECURITY DEFINER` (الحارس يرفضه). view جديد: `WITH (security_invoker = true)`.
@@ -86,7 +87,7 @@ apps/web/e2e/           smoke وauth-flow (Playwright)، support/seed.ts: تجه
 - **ترحيل جديد:** `pnpm db:new <name>` ثم `-- migrate:up` و`-- migrate:down` بـ SQL خام. يعمل بدور `school_owner`.
 - **اختبار وحدة (api):** `src/**/*.spec.ts`. **تكامل:** `test/*.int-spec.ts` (تسلسلي)، بأدوار `TEST_DATABASE_URL` (app) و`TEST_PLATFORM_DATABASE_URL` و`TEST_MIGRATION_DATABASE_URL` (DDL الجداول التجريبية فقط). الدوال العامة (`describe`/`it`/`expect`/`vi`) متاحة بلا استيراد.
 - **اختبار web:** `src/**/*.test.{ts,tsx}` (Vitest + Testing Library؛ `src/test/render.tsx`: `mockApi` وrenderApp). **e2e:** `apps/web/e2e/*.spec.ts` (يتطلب `pnpm build`).
-- **منافذ:** api 3000، web 5173؛ e2e 3100 و4173؛ القواعد 5440 و5441.
+- **منافذ:** api 3000، web 5173؛ e2e 3100 و4173؛ القواعد 5440 و5441. قاعدة الاختبار على tmpfs: تُفرَّغ عند إعادة إنشاء الحاوية، والمدارس التجريبية تبقى بين التشغيلات (slug عشوائي).
 
 ## الواجهة (apps/web/src)
 
@@ -117,6 +118,7 @@ apps/web/e2e/           smoke وauth-flow (Playwright)، support/seed.ts: تجه
 | `users`، `sessions`، `password_reset_requests`، `auth_audit_logs`، `auth_rate_limits` | 02a | عامة، لـ `school_auth` وحده. التدقيق للإضافة فقط (trigger). 02b: RLS على الثلاثة الأولى (بلا سياق مدرسة كما 02a؛ بسياقها أعضاؤها فقط) |
 | `school_memberships` | 02a | تابع. سياسة إضافية `auth_user_memberships` (SELECT لـ school_auth، مستخدم واحد) |
 | `audit_logs` | 02a | تابع، للإضافة فقط (school_app وschool_auth: INSERT). لأحداث الأعمال |
+| `branches` | 04 | تابع. فرع رئيسي واحد مخفي لكل مدرسة (`is_main`، فهرس فريد جزئي)؛ school_app: SELECT وINSERT للرئيسي فقط (RESTRICTIVE)، بلا UPDATE/DELETE. الدالة `app_ensure_main_branch`. بلا endpoint |
 | `roles`، `membership_roles` | 02b | تابعان. الافتراضية `system_key` لا تُحذف (RESTRICTIVE). الإسناد بنطاق (`tenant` فقط الآن). الدوال: `app_member_grants`، `app_permission_holders`، `app_seed_default_roles` |
 
 ## الحارس (`test/rls-guard.int-spec.ts` + `test/support/rls-guard.ts`)
@@ -125,6 +127,7 @@ apps/web/e2e/           smoke وauth-flow (Playwright)، support/seed.ts: تجه
 - **جدول فيه `tenant_id`:** بلا ENABLE أو FORCE أو سياسة عزل قياسية، أو `tenant_id` يقبل NULL أو ليس FK إلى `tenants`، أو بلا `UNIQUE (tenant_id, id)`.
 - **سياسة PERMISSIVE** على جدول تابع لا تطابق النمط تماماً: FOR ALL، TO PUBLIC، وUSING وWITH CHECK كلاهما `(tenant_id = app_current_tenant_id())`. السياسات تُجمع بـ OR، فأي سياسة أخرى توسّع الوصول. RESTRICTIVE مسموحة. الاستثناءات: `PERMISSIVE_POLICY_ALLOWLIST`.
 - **مفتاح أجنبي** من جدول تابع إلى جدول تابع آخر لا يربط `tenant_id` بـ `tenant_id`، لأن فحص المفاتيح الأجنبية لا يخضع لـ RLS. المطلوب: `(tenant_id, x_id) → (tenant_id, id)`.
+- **جدول تابع خارج `BRANCH_EXEMPT_TABLES`** بلا `branch_id uuid NOT NULL` ومفتاح مركب `(tenant_id, branch_id) → branches (tenant_id, id)` بالترتيب نفسه (DEC-020).
 - **UNIQUE** (قيد أو فهرس، جزئي أو تعبيري) على جدول تابع لا يتضمن `tenant_id` في أعمدة المفتاح (أعمدة INCLUDE لا تُحسب)، عدا المفتاح الأساسي `(id)`. السبب: يكشف بيانات مدرسة أخرى عبر أخطاء التكرار. الاستثناءات: `UNIQUE_WITHOUT_TENANT_ALLOWLIST`.
 - جدول عام خارج `GLOBAL_TABLES`؛ view بلا `security_invoker` أو materialized view؛ أي دالة `SECURITY DEFINER` في public.
 - CREATE على public أو CREATE/TEMPORARY على القاعدة لأدوار التشغيل الثلاثة؛ TRUNCATE/TRIGGER/REFERENCES لها؛ صلاحية لـ `school_platform` على غير `tenants`؛ صلاحيات `school_app` و`school_auth` على جداول الهوية تختلف عن القائمة المعتمدة.
@@ -140,9 +143,7 @@ apps/web/e2e/           smoke وauth-flow (Playwright)، support/seed.ts: تجه
 ## ملاحظات وديون تقنية مؤجلة
 
 - **ترحيلات البيانات العابرة للمدارس:** `school_owner` بلا BYPASSRLS ويخضع لـ FORCE، فلا يرى صفوف الجداول التابعة دون سياق. النمط المعتمد (02b، D-5): ضبط السياق لكل مدرسة داخل الترحيل (المثال في `20261204000000_roles_permissions.sql`).
-- **`platform:create-school`** غير ذري (مقبول لأداة تهيئة). **الجداول العامة القادمة** (مثل `currencies` في الخطوة 05) تُضاف إلى `GLOBAL_TABLES` في الحارس بقرار صريح في خطة خطوتها.
+- **`platform:create-school`** غير ذري (مقبول لأداة تهيئة؛ التهيئة نفسها `provision` ذرية وآمنة للإعادة). **الجداول العامة القادمة** (مثل `currencies` في الخطوة 05) تُضاف إلى `GLOBAL_TABLES` في الحارس بقرار صريح في خطة خطوتها.
 - **تنظيف مؤجل (D-15):** الجلسات المنتهية والملغاة وصفوف `auth_rate_limits` القديمة لا تُحذف (لا DELETE لأي دور تشغيل). يحتاج مهمة صيانة بقرار.
-- **الإنتاج:** شغّل `db/init/01-roles.sql` (أو ما يعادله) بكلمات مرور حقيقية قبل الترحيلات؛ الترحيل يفشل عمداً إن غابت الأدوار.
 - **الأدوات:** Vitest في api بلا SWC (عند مشكلة metadata أضف `unplugin-swc`، ولا يفحص الأنواع). TypeScript مثبّت 6.0.3 (`typescript-eslint` يقبل أقل من 6.1). Node `engines >=24` وCI على 24. `allowBuilds` يرفض `@parcel/watcher`. PostgreSQL 19 في Docker وCI (تحقق من إصدار الاستضافة). e2e يحتاج `playwright install chromium` أول مرة.
-- **لم يُضف بعد:** helmet، إخفاء `X-Powered-By`، أنواع القاعدة المولّدة، Redis، PWA، DataTable (الخطوة 04). ترقية البيئات القديمة (قبل 01 أو 02a): README.
-- **قاعدة الاختبار** على tmpfs: تُفرَّغ عند إعادة إنشاء الحاوية، و`test:integration` يرحّلها في كل تشغيل. المدارس التجريبية تبقى بين التشغيلات (slug عشوائي، ولا حذف).
+- **لم يُضف بعد:** helmet، إخفاء `X-Powered-By`، أنواع القاعدة المولّدة، Redis، PWA. ترقية البيئات القديمة (قبل 01 أو 02a): README.
