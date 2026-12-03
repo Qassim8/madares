@@ -120,6 +120,7 @@ export interface RoleRow {
   id: string;
   name: string;
   permissions: string[];
+  systemKey: string | null;
 }
 
 export async function findRoles(
@@ -129,7 +130,7 @@ export async function findRoles(
   if (roleIds.length === 0) return [];
   return trx
     .selectFrom('roles')
-    .select(['id', 'name', 'permissions'])
+    .select(['id', 'name', 'permissions', 'system_key as systemKey'])
     .where('id', 'in', [...roleIds])
     .execute();
 }

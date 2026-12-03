@@ -1,5 +1,7 @@
 import {
   DEFAULT_ROLES,
+  HIDDEN_SYSTEM_ROLES_UNTIL_1_2,
+  isHiddenSystemRole,
   isPermissionKey,
   PERMISSION_KEY_PATTERN,
   PERMISSION_KEYS,
@@ -64,5 +66,30 @@ describe('كتالوج الصلاحيات', () => {
 
   it('@RequirePermission يرفض مفتاحاً خارج الكتالوج عند التعريف', () => {
     expect(() => RequirePermission('users.everything' as never)).toThrow(/الكتالوج/);
+  });
+});
+
+describe('الأدوار الافتراضية المخفية في الإصدار 1 (HIDDEN_SYSTEM_ROLES_UNTIL_1_2)', () => {
+  it('القائمة تحوي branch_manager وحده، وكل عنصر فيها دور افتراضي معرّف', () => {
+    expect(HIDDEN_SYSTEM_ROLES_UNTIL_1_2).toEqual(['branch_manager']);
+    const keys = DEFAULT_ROLES.map((role) => role.systemKey);
+    for (const hidden of HIDDEN_SYSTEM_ROLES_UNTIL_1_2) expect(keys).toContain(hidden);
+  });
+
+  it('يبقى الدور في DEFAULT_ROLES (البذر) ولا تُخفى بقية الأدوار', () => {
+    expect(DEFAULT_ROLES.some((role) => role.systemKey === 'branch_manager')).toBe(true);
+    for (const role of DEFAULT_ROLES) {
+      expect({ key: role.systemKey, hidden: isHiddenSystemRole(role.systemKey) }).toEqual({
+        key: role.systemKey,
+        hidden: role.systemKey === 'branch_manager',
+      });
+    }
+  });
+
+  it('isHiddenSystemRole: الدور المخصص (null/undefined) ظاهر دائماً', () => {
+    expect(isHiddenSystemRole(null)).toBe(false);
+    expect(isHiddenSystemRole(undefined)).toBe(false);
+    expect(isHiddenSystemRole('custom')).toBe(false);
+    expect(isHiddenSystemRole('branch_manager')).toBe(true);
   });
 });

@@ -1,5 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isPermissionKey, type PermissionKey, type RoleView } from '@school/shared';
+import {
+  HIDDEN_SYSTEM_ROLES_UNTIL_1_2,
+  isHiddenSystemRole,
+  isPermissionKey,
+  type PermissionKey,
+  type RoleView,
+} from '@school/shared';
 import { sql } from 'kysely';
 import type { TenantTransaction } from '../../database/database.types.js';
 import { TenantDatabase } from '../../database/tenant-database.js';
@@ -87,6 +93,15 @@ export class RolesService {
           'r.system_key as systemKey',
           sql<number>`count(mr.id)::int`.as('memberCount'),
         ])
+        // أدوار مخفية في الإصدار 1: لا تظهر في القائمة أبداً (قائمة واحدة في shared).
+        .where((eb) =>
+          HIDDEN_SYSTEM_ROLES_UNTIL_1_2.length === 0
+            ? eb.val(true)
+            : eb.or([
+                eb('r.system_key', 'is', null),
+                eb('r.system_key', 'not in', [...HIDDEN_SYSTEM_ROLES_UNTIL_1_2]),
+              ]),
+        )
         .groupBy('r.id')
         .orderBy('r.is_system', 'desc')
         .orderBy('r.name')
@@ -231,7 +246,8 @@ export class RolesService {
       ])
       .where('id', '=', roleId)
       .executeTakeFirst();
-    if (role === undefined) throw roleNotFound();
+    // المخفي كأنه غير موجود (لا تعديل ولا حذف ولا كشف).
+    if (role === undefined || isHiddenSystemRole(role.systemKey)) throw roleNotFound();
     return role;
   }
 

@@ -35,6 +35,8 @@ export const ERROR_CODES = {
   ROLE_NAME_TAKEN: 'ROLE_NAME_TAKEN',
   ROLE_IN_USE: 'ROLE_IN_USE',
   SYSTEM_ROLE_PROTECTED: 'SYSTEM_ROLE_PROTECTED',
+  /** دور افتراضي مخفي في الإصدار 1 (HIDDEN_SYSTEM_ROLES_UNTIL_1_2): لا يُسند. */
+  ROLE_NOT_ASSIGNABLE: 'ROLE_NOT_ASSIGNABLE',
   /** إعادة التعيين ليست لهذه المدرسة (عضويات أخرى، مالك، مدير منصة): تُعالج عبر المنصة. */
   RESET_ROUTED_TO_PLATFORM: 'RESET_ROUTED_TO_PLATFORM',
   RESET_REQUEST_NOT_OPEN: 'RESET_REQUEST_NOT_OPEN',

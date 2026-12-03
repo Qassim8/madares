@@ -30,6 +30,7 @@ export const errors: Partial<Record<ErrorCode | ClientOnlyCode, string>> & { fal
   HOLIDAY_NOT_FOUND: 'العطلة غير موجودة.',
   ROLE_NAME_TAKEN: 'يوجد دور بهذا الاسم.',
   ROLE_IN_USE: 'لا يمكن حذف دور مسند إلى أعضاء. أزله عنهم أولاً.',
+  ROLE_NOT_ASSIGNABLE: 'هذا الدور غير متاح للإسناد.',
   SYSTEM_ROLE_PROTECTED: 'الأدوار الافتراضية لا تُحذف.',
   RESET_ROUTED_TO_PLATFORM: 'إعادة تعيين كلمة مرور هذا المستخدم تتم عبر مدير المنصة.',
   RESET_REQUEST_NOT_OPEN: 'الطلب مغلق أو منتهي الصلاحية.',

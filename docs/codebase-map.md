@@ -138,7 +138,7 @@ apps/web/e2e/           smoke وauth-flow وsettings (Playwright)، support/seed
 
 ## الصلاحيات المعرّفة
 
-`users.read`، `users.manage`، `users.reset_password`، `roles.read`، `roles.manage`، `settings.read`، `settings.manage` (للمدير العام الاثنتان؛ لمدير الفرع القراءة فقط؛ الأوصاف والأدوار الافتراضية في STEP-02b §2). المالك يملك الكل ضمناً؛ العضوية المعطلة لا شيء؛ `is_platform_admin` لمسارات `/api/platform` فقط. `GET /api/auth/me` يعيد `permissions` للمدرسة المختارة (للإخفاء في الواجهة فقط).
+`users.read`، `users.manage`، `users.reset_password`، `roles.read`، `roles.manage`، `settings.read`، `settings.manage` (للمدير العام الاثنتان؛ لمدير الفرع القراءة فقط؛ الأوصاف والأدوار الافتراضية في STEP-02b §2). المالك يملك الكل ضمناً؛ العضوية المعطلة لا شيء؛ `is_platform_admin` لمسارات `/api/platform` فقط. `GET /api/auth/me` يعيد `permissions` للمدرسة المختارة (للإخفاء في الواجهة فقط). **أدوار مخفية في الإصدار 1:** `HIDDEN_SYSTEM_ROLES_UNTIL_1_2` في shared (`branch_manager`، DEC-021): لا يظهر في `GET /api/roles`، والإسناد 400 `ROLE_NOT_ASSIGNABLE`؛ يبقى في القاعدة والبذر.
 
 ## ملاحظات وديون تقنية مؤجلة
 

@@ -190,9 +190,13 @@ test('الأدوار: عرض الافتراضية ومصفوفة الصلاحي�
   await expect(page.getByRole('heading', { name: 'الأدوار' })).toBeVisible();
   await expect(page.getByText('افتراضي').first()).toBeVisible();
   await shoot(page, 'roles');
-  // الترويسة والقائمة بلا فروع. (اسم الدور الافتراضي "مدير الفرع" قادم من الخطوة 02: سؤال مفتوح في ملف الخطوة.)
-  await expect(page.getByRole('banner')).not.toContainText(/فرع|الفروع/);
-  await expect(page.getByRole('navigation', { name: 'القائمة الرئيسية' })).not.toContainText(
-    /فرع|الفروع/,
-  );
+  // الصفحة كلها بلا ذكر للفروع: الدور الافتراضي "مدير الفرع" مخفي في الإصدار 1 (OQ-1).
+  await expect(page.locator('body')).not.toContainText(/فرع|الفروع/);
+  await expect(page.getByRole('row', { name: /المحاسب/ })).toBeVisible();
+
+  // وكذلك في خيارات الإسناد عند إنشاء مستخدم.
+  await page.goto('/settings/users');
+  await page.getByRole('button', { name: 'مستخدم جديد' }).click();
+  await expect(page.getByRole('dialog').getByLabel(/المحاسب/)).toBeVisible();
+  await expect(page.getByRole('dialog')).not.toContainText(/فرع|الفروع/);
 });
