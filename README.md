@@ -24,6 +24,50 @@ pnpm dev
 
 (على Linux/macOS استعمل `cp apps/api/.env.example apps/api/.env`.)
 
+## تجربة النظام محلياً (من الصفر حتى الدخول من المتصفح)
+
+لا بريد ولا تسجيل ذاتي، فأول حساب يُنشأ من سطر الأوامر. من جذر المستودع، بالترتيب:
+
+1. **الاعتماديات وملف البيئة:**
+
+```powershell
+pnpm install
+Copy-Item apps/api/.env.example apps/api/.env
+```
+
+2. **قاعدة التطوير** (Docker يعمل) وتطبيق الترحيلات:
+
+```powershell
+pnpm db:up
+pnpm db:migrate
+```
+
+3. **أنشئ مدرسة ومالكها.** الأمر يطبع **كلمة مرور مؤقتة مرة واحدة**؛ انسخها الآن:
+
+```powershell
+pnpm platform:create-school --name "مدرسة النموذج" --slug namozaj --timezone Asia/Riyadh --owner-email owner@example.test --owner-name "مالك المدرسة"
+```
+
+4. **(اختياري) مدير المنصة**، لتجربة صفحة المنصة والتبديل بينها وبين المدرسة:
+
+```powershell
+pnpm platform:bootstrap --email admin@example.test --name "مدير المنصة"
+```
+
+5. **شغّل النظام:**
+
+```powershell
+pnpm dev
+```
+
+6. **افتح المتصفح على http://localhost:5173** وادخل بالبريد `owner@example.test` وكلمة المرور المؤقتة من الخطوة 3.
+   سيُطلب منك تغييرها فوراً (10 أحرف على الأقل وفيها حرف ورقم ورمز)، ثم تُفتح الصفحة الرئيسية لمدرستك.
+
+- مدرسة واحدة تُفتح مباشرة؛ لمستخدم بأكثر من مدرسة شاشة اختيار.
+- الكلمة المؤقتة ضاعت؟ لمدير المنصة: `pnpm platform:reset-admin-password --email admin@example.test`. للمالك أنشئ مدرسة جديدة ببريد آخر (إعادة تعيين المالك من واجهة المنصة تأتي في الخطوة 04p).
+- حالة الخادم والقاعدة بلا دخول: http://localhost:5173/status
+- لقطات للشاشات الحالية: `docs/design/screens/step-03/`.
+
 ## أدوار قاعدة البيانات
 
 `pnpm db:up` ينشئ في كل حاوية أربعة أدوار تلقائياً (`db/init/01-roles.sql`)، ولكل منها متغير في `apps/api/.env`:

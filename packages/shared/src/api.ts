@@ -98,6 +98,11 @@ export interface AuthMeResponse {
   /** المدارس ذات العضوية النشطة فقط. */
   schools: AuthSchool[];
   selectedSchoolId: string | null;
+  /**
+   * الصلاحيات الفعلية في المدرسة المختارة (فارغة إن لم تُختر). للإخفاء في الواجهة فقط:
+   * الخادم صاحب القرار. المالك يحصل على الكتالوج كاملاً.
+   */
+  permissions: string[];
 }
 
 /** الرد الوحيد لـ POST /api/auth/password-reset-requests (202)، سواء وُجد البريد أم لا. */

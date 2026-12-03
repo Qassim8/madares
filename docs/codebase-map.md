@@ -2,7 +2,7 @@
 
 > **الغرض:** أن تبدأ أي جلسة جديدة من هنا بدل استكشاف المستودع كاملاً. اقرأ هذا الملف، ثم افتح فقط الملفات التي تحتاجها المهمة.  
 > **يُحدَّث:** في نهاية كل خطوة، ضمن مرحلة التوثيق. يبقى أقل من 150 سطراً: مؤشرات وأنماط، لا شرح.  
-> **آخر خطوة مكتملة:** 02b الأدوار والصلاحيات وإدارة المستخدمين (بانتظار المراجعة والدمج)
+> **آخر خطوة مكتملة:** 03 هيكل الواجهة ونظام التصميم وشاشات الدخول (بانتظار المراجعة والدمج)
 
 ## الحالة
 
@@ -12,7 +12,8 @@
 | 01 عزل المدارس    | منفّذة | أدوار القاعدة، `tenants`، نمط RLS، `withTenant`، الحارس. `docs/features/STEP-01-*.md`     |
 | 02a الهوية والجلسات | منفّذة | `school_auth`، المستخدمون والعضويات والجلسات، الدخول، Guard عام، CLI. `docs/features/STEP-02a-*.md` |
 | 02b الأدوار والمستخدمون | منفّذة | الكتالوج، `roles`/`membership_roles`، `@RequirePermission`، منع التصعيد، المستخدمون، معالجة طلبات الاستعادة. `docs/features/STEP-02b-*.md` |
-| 03 فما بعد        | —      | —                                                                                         |
+| 03 هيكل الواجهة   | منفّذة | الرموز والمكونات وعميل API والدخول وتغيير كلمة المرور واختيار المدرسة والهيكل العام. `docs/features/STEP-03-*.md` |
+| 04 فما بعد        | —      | —                                                                                         |
 
 ## الهيكل
 
@@ -49,8 +50,8 @@ apps/api/src/           (NestJS 12، ESM — الاستيراد النسبي ب�
   architecture.spec.ts  اختبار حدود الاستيراد (platform وDB الخام وauth/internal وcli)
 apps/api/test/          *.int-spec.ts (تكامل)، setup-env.ts، create-test-app.ts
   support/              db.ts (asApp/asPlatform/asOwner/asAuth)، auth.ts (createTestUser، TestClient)، tenant-probe.ts، tenants.ts (createTenantPair)، isolation-tables.ts، rls-guard.ts، rbac.ts (createMember بصلاحيات، schoolClient، createRole)، routes.ts
-apps/web/src/           (React 19 + Vite 8 + Tailwind 4) — app/، pages/StatusPage.tsx، lib/api.ts وerrors.ts
-apps/web/e2e/           smoke.spec.ts (Playwright)
+apps/web/src/           (React 19 + Vite 8 + Tailwind 4) — انظر قسم «الواجهة» أدناه
+apps/web/e2e/           smoke وauth-flow (Playwright)، support/seed.ts: تجهيز البيانات عبر خدمات الـ CLI
 ```
 
 ## الأنماط المعتمدة (اتبعها، لا تخترع بديلاً)
@@ -80,13 +81,24 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 - **دالة جديدة:** لا EXECUTE لأحد افتراضياً؛ امنحها صراحة. لا `SECURITY DEFINER` (الحارس يرفضه). view جديد: `WITH (security_invoker = true)`.
 - **اختبار عزل لكل جدول جديد:** `const { a, b } = await createTenantPair()` ثم أثبت أن سياق A لا يقرأ ولا يعدّل ولا يحذف سجلات B، وأن INSERT بـ `tenant_id = B` يُرفض (`42501`). المثال الكامل: `test/tenant-isolation.int-spec.ts`.
 - **الإعدادات:** `@Inject(APP_CONFIG) config: AppConfig`. متغير جديد = مخطط zod في `config/app-config.ts` و`.env.example`.
-- **الأخطاء:** `throw new AppException(status, ERROR_CODES.X, 'message')`. رمز جديد = `ERROR_CODES` في `packages/shared` ثم ترجمته في `web/src/lib/errors.ts`. لا stack trace في الاستجابة.
+- **الأخطاء:** `throw new AppException(status, ERROR_CODES.X, 'message')`. رمز جديد = `ERROR_CODES` في `packages/shared` ثم ترجمته في `web/src/i18n/ar/errors.ts`. لا stack trace في الاستجابة.
 - **نوع مشترك بين api وweb:** في `packages/shared/src` ثم `pnpm build:shared` (سكربتات الجذر تفعلها تلقائياً).
 - **ترحيل جديد:** `pnpm db:new <name>` ثم `-- migrate:up` و`-- migrate:down` بـ SQL خام. يعمل بدور `school_owner`.
 - **اختبار وحدة (api):** `src/**/*.spec.ts`. **تكامل:** `test/*.int-spec.ts` (تسلسلي)، بأدوار `TEST_DATABASE_URL` (app) و`TEST_PLATFORM_DATABASE_URL` و`TEST_MIGRATION_DATABASE_URL` (DDL الجداول التجريبية فقط). الدوال العامة (`describe`/`it`/`expect`/`vi`) متاحة بلا استيراد.
-- **اختبار web:** `src/**/*.test.tsx` (Vitest + Testing Library). **e2e:** `apps/web/e2e/*.spec.ts`.
-- **الواجهة:** خصائص Tailwind المنطقية فقط (`ms-/me-/ps-/pe-/text-start`). نصوص الواجهة عربية.
+- **اختبار web:** `src/**/*.test.{ts,tsx}` (Vitest + Testing Library؛ `src/test/render.tsx`: `mockApi` وrenderApp). **e2e:** `apps/web/e2e/*.spec.ts` (يتطلب `pnpm build`).
 - **منافذ:** api 3000، web 5173؛ e2e 3100 و4173؛ القواعد 5440 و5441.
+
+## الواجهة (apps/web/src)
+
+- **الرموز:** `styles/tokens.css` وحده (ألوان، حواف). `index.css` يربطها بأصناف Tailwind (`bg-primary`، `text-muted`، `bg-platform`). لا لون داخل مكون. تغيير الأساسي = سطر واحد.
+- **المكونات:** `components/ui/` (Button, Input, FormField, Card, PageHeader, EmptyState, ErrorState, Skeleton, ConfirmDialog, StatusBadge, OneTimeSecret, MoneyAmount) بأسلوب shadcn فوق Radix، و`components/layout/` (AppShell، الترويسة، محدد المدرسة، قائمة المستخدم). المال يُعرض بـ `MoneyAmount` فقط (مبلغ نص + decimal.js).
+- **RTL:** `DirectionProvider` في `main.tsx`، و`dir="rtl"` على html. أصناف منطقية فقط، ويفرض ذلك `physical-classes.test.ts`. الأيقونات الاتجاهية `rtl:rotate-180`.
+- **الرسائل:** `i18n/ar/*.ts` و`t('auth.login.title')` مكتوبة النوع. ترجمات أكواد الخطأ `i18n/ar/errors.ts`. لا نص عربي داخل المكونات.
+- **API:** `lib/api.ts` (fetch الوحيد: cookie وX-Requested-With وApiError) و`lib/auth-api.ts`. حالة المستخدم `useMe()` (`lib/auth/session.ts`، مفتاح `['me']`)، ويقرؤها المحمي عبر `useRequiredMe()`.
+- **الجلسة:** `resetSession(queryClient, me)` عند الدخول والخروج واختيار المدرسة وتبديلها وأي 401: يلغي الطلبات ويحذف كل الـ queries عدا `me` ثم يضع قيمته. لا تستعمل `queryClient.clear()` وحده (تبقى المراقبات على query محذوفة). أخطاء 401 وPASSWORD_CHANGE_REQUIRED وSCHOOL_NOT_SELECTED تُعالج مركزياً في `AuthErrorBridge`. `safeReturnTo` لكل returnTo.
+- **الحارسات:** `app/guards.tsx` (SessionBoot ← RequireSession ← RequireSchool أو RequirePlatformAdmin). `/status` عامة.
+- **إضافة شاشة في خطوة قادمة:** صفحة في `pages/`، و`<Route>` داخل مجموعة RequireSchool في `app/App.tsx`، وعنصر قائمة في `config/nav.ts` (`permission` للإخفاء فقط: `me.permissions` بالاسم دون نطاق، والخادم هو القرار)، ورسائلها في `i18n/ar/`.
+- **لقطات المراجعة:** `docs/design/screens/step-03/` (يولّدها e2e).
 
 ## أدوار قاعدة البيانات
 
@@ -123,21 +135,14 @@ apps/web/e2e/           smoke.spec.ts (Playwright)
 
 ## الصلاحيات المعرّفة
 
-`users.read`، `users.manage`، `users.reset_password`، `roles.read`، `roles.manage` (الأوصاف والأدوار الافتراضية في STEP-02b §2). المالك يملك الكل ضمناً؛ العضوية المعطلة لا شيء؛ `is_platform_admin` لمسارات `/api/platform` فقط.
+`users.read`، `users.manage`، `users.reset_password`، `roles.read`، `roles.manage` (الأوصاف والأدوار الافتراضية في STEP-02b §2). المالك يملك الكل ضمناً؛ العضوية المعطلة لا شيء؛ `is_platform_admin` لمسارات `/api/platform` فقط. `GET /api/auth/me` يعيد `permissions` للمدرسة المختارة (للإخفاء في الواجهة فقط).
 
 ## ملاحظات وديون تقنية مؤجلة
 
 - **ترحيلات البيانات العابرة للمدارس:** `school_owner` بلا BYPASSRLS ويخضع لـ FORCE، فلا يرى صفوف الجداول التابعة دون سياق. النمط المعتمد (02b، D-5): ضبط السياق لكل مدرسة داخل الترحيل (المثال في `20261204000000_roles_permissions.sql`).
-- **الجداول العامة القادمة** (مثل `currencies` في الخطوة 05) تُضاف إلى `GLOBAL_TABLES` في الحارس بقرار صريح في خطة خطوتها.
-- **بيئة تطوير من قبل 02a:** `docker compose up -d` (يعيد الحاويتين لمتغير `SCHOOL_AUTH_PASSWORD`) ثم `pnpm db:roles` (يضيف `school_auth` دون حذف البيانات) ثم `pnpm db:migrate`، وأضف متغيرات `AUTH_*` و`SESSION_*` من `.env.example` إلى `.env`.
+- **`platform:create-school`** غير ذري (مقبول لأداة تهيئة). **الجداول العامة القادمة** (مثل `currencies` في الخطوة 05) تُضاف إلى `GLOBAL_TABLES` في الحارس بقرار صريح في خطة خطوتها.
 - **تنظيف مؤجل (D-15):** الجلسات المنتهية والملغاة وصفوف `auth_rate_limits` القديمة لا تُحذف (لا DELETE لأي دور تشغيل). يحتاج مهمة صيانة بقرار.
-- **`platform:create-school`** غير ذري (مجمّعان)؛ مقبول لأداة تهيئة.
-- **volume قديم:** الأدوار تُنشأ عند أول تهيئة فقط. بيئة من قبل الخطوة 01 تحتاج `docker compose down -v` ثم `pnpm db:up` و`pnpm db:migrate`، وتحديث `apps/api/.env` من `.env.example`.
 - **الإنتاج:** شغّل `db/init/01-roles.sql` (أو ما يعادله) بكلمات مرور حقيقية قبل الترحيلات؛ الترحيل يفشل عمداً إن غابت الأدوار.
-- **Vitest في api بلا SWC:** على نهج قالب Nest 12. Vitest لا يفحص الأنواع (فحصها في `typecheck`). عند مشكلة metadata تُضاف `unplugin-swc`.
-- **TypeScript مثبّت 6.0.3:** `typescript-eslint` يقبل أقل من 6.1.
-- **Node:** `engines >=24`، وCI على 24. **pnpm:** `allowBuilds` يرفض `@parcel/watcher`.
-- **PostgreSQL 19** في Docker وCI. تحقق من إصدار الاستضافة قبل الإنتاج.
-- **e2e:** يحتاج `playwright install chromium` أول مرة (أو `PW_CHANNEL=msedge|chrome`).
-- **لم يُضف بعد:** helmet، إخفاء `X-Powered-By`، أنواع القاعدة المولّدة، Redis، PWA، مكتبة المكونات (الخطوة 03).
+- **الأدوات:** Vitest في api بلا SWC (عند مشكلة metadata أضف `unplugin-swc`، ولا يفحص الأنواع). TypeScript مثبّت 6.0.3 (`typescript-eslint` يقبل أقل من 6.1). Node `engines >=24` وCI على 24. `allowBuilds` يرفض `@parcel/watcher`. PostgreSQL 19 في Docker وCI (تحقق من إصدار الاستضافة). e2e يحتاج `playwright install chromium` أول مرة.
+- **لم يُضف بعد:** helmet، إخفاء `X-Powered-By`، أنواع القاعدة المولّدة، Redis، PWA، DataTable (الخطوة 04). ترقية البيئات القديمة (قبل 01 أو 02a): README.
 - **قاعدة الاختبار** على tmpfs: تُفرَّغ عند إعادة إنشاء الحاوية، و`test:integration` يرحّلها في كل تشغيل. المدارس التجريبية تبقى بين التشغيلات (slug عشوائي، ولا حذف).

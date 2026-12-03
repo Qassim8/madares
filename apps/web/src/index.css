@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './styles/tokens.css';
 
 /* خط عربي مستضاف محلياً (بلا CDN): العربية + اللاتينية للأرقام والنصوص الإنجليزية */
 @import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
@@ -10,12 +11,70 @@
 @import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 @import '@fontsource/ibm-plex-sans-arabic/latin-700.css';
 
-@theme {
+/* يربط رموز التصميم بأصناف Tailwind (bg-primary، text-muted، border-border، ...). */
+@theme inline {
   --font-sans: 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-background: var(--background);
+  --color-card: var(--card);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-platform: var(--platform);
+  --color-platform-foreground: var(--platform-foreground);
+  --color-platform-soft: var(--platform-soft);
+  --color-tint-1: var(--tint-1);
+  --color-tint-2: var(--tint-2);
+  --color-tint-3: var(--tint-3);
+  --color-tint-4: var(--tint-4);
+  --color-overlay: var(--overlay);
+
+  --radius-card: var(--radius-card);
+  --radius-control: var(--radius-control);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    background: var(--background);
+    color: var(--text);
+  }
+  body {
+    min-height: 100vh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* الدرج الجانبي على الهاتف: يدخل من الطرف الذي تُفتح منه القائمة (يميناً في RTL). */
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drawer-content[data-state='open'] {
+    animation: drawer-in 180ms ease-out;
+  }
+  .overlay[data-state='open'] {
+    animation: fade-in 180ms ease-out;
   }
 }

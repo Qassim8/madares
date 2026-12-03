@@ -1,0 +1,43 @@
+/*
+ * رموز التصميم (Design Tokens): المكان الوحيد للألوان والحواف في الواجهة (docs/design/ui-guidelines.md §3).
+ * لا لون مكتوباً مباشرة داخل أي مكون: تُستعمل أصناف Tailwind المربوطة بهذه المتغيرات في index.css.
+ * الوضع الداكن خارج النطاق الآن؛ سيكون بإعادة تعريف هذه المتغيرات فقط.
+ * التباين: كل نص على خلفيته لا يقل عن WCAG AA (4.5:1).
+ */
+:root {
+  /* الأساسي (Teal). تغييره من هنا فقط. */
+  --primary: #0f766e;
+  --primary-hover: #0b5e58;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e3f3f1;
+
+  --background: #f5f7f8;
+  --card: #ffffff;
+  --border: #dfe5e8;
+  --text: #17262b;
+  --text-muted: #55656c;
+  --ring: #0f766e;
+
+  --success: #15803d;
+  --success-soft: #e6f5ea;
+  --warning: #9a5b00;
+  --warning-soft: #fdf1dc;
+  --danger: #b42318;
+  --danger-soft: #fdeceb;
+
+  /* ترويسة مدير المنصة: لون مختلف عن المدارس كي لا يُلتبس السياق. */
+  --platform: #4a1d8f;
+  --platform-foreground: #ffffff;
+  --platform-soft: #efe8fa;
+
+  /* خلفيات أيقونات بطاقات المؤشرات */
+  --tint-1: #e3f3f1;
+  --tint-2: #e8eefc;
+  --tint-3: #fdf1dc;
+  --tint-4: #f3e8fa;
+
+  --overlay: rgb(15 23 42 / 0.45);
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+}

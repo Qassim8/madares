@@ -59,6 +59,7 @@ describe('POST /api/auth/login', () => {
       mustChangePassword: false,
       schools: [{ id: tenant.id, name: 'مدرسة الدخول', isOwner: false }],
       selectedSchoolId: null,
+      permissions: [],
     });
     expect(JSON.stringify(me)).not.toContain(cookie.slice(4, 47));
 
