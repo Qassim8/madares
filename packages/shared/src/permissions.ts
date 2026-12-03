@@ -15,6 +15,8 @@ export const PERMISSIONS = {
   },
   'roles.read': { description: 'عرض الأدوار وصلاحياتها وكتالوج الصلاحيات' },
   'roles.manage': { description: 'إنشاء الأدوار المخصصة وتعديلها وحذفها' },
+  'settings.read': { description: 'عرض إعدادات المدرسة: أيام الدوام والعطلات والإجازات' },
+  'settings.manage': { description: 'تعديل أيام الدوام وإدارة العطلات والإجازات' },
 } as const satisfies Record<string, { description: string }>;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -60,13 +62,20 @@ export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
     systemKey: 'general_manager',
     name: 'المدير العام',
     description: 'الإشراف على العمليات والتقارير وفق ما يسمح به المالك',
-    permissions: ['roles.read', 'users.manage', 'users.read', 'users.reset_password'],
+    permissions: [
+      'roles.read',
+      'settings.manage',
+      'settings.read',
+      'users.manage',
+      'users.read',
+      'users.reset_password',
+    ],
   },
   {
     systemKey: 'branch_manager',
     name: 'مدير الفرع',
     description: 'متابعة الطلاب والموظفين والحضور والجداول والتقارير',
-    permissions: ['users.read'],
+    permissions: ['settings.read', 'users.read'],
   },
   {
     systemKey: 'accountant',
@@ -93,3 +102,19 @@ export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
     permissions: [],
   },
 ];
+
+/**
+ * أدوار افتراضية تبقى في قاعدة البيانات ودالة البذر لكنها مخفية في الإصدار 1 (قرار 2026-12-03،
+ * DEC-020): لا تظهر في GET /api/roles ولا شاشة الأدوار ولا خيارات الإسناد، ويرفض الخادم إسنادها
+ * (400 ROLE_NOT_ASSIGNABLE). مدير الفرع يحتاج نطاق الفرع الذي يأتي في 1.2. عند 1.2: أفرغ القائمة.
+ * هذه القائمة الوحيدة؛ لا تكرر الأسماء في مكان آخر.
+ */
+export const HIDDEN_SYSTEM_ROLES_UNTIL_1_2: readonly DefaultRoleKey[] = ['branch_manager'];
+
+export function isHiddenSystemRole(systemKey: string | null | undefined): boolean {
+  return (
+    systemKey !== null &&
+    systemKey !== undefined &&
+    (HIDDEN_SYSTEM_ROLES_UNTIL_1_2 as readonly string[]).includes(systemKey)
+  );
+}

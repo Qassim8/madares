@@ -8,11 +8,12 @@ import {
   Param,
   Post,
   Put,
+  Query,
   Req,
 } from '@nestjs/common';
 import type {
   CreateSchoolUserResponse,
-  SchoolMember,
+  SchoolMembersPage,
   SchoolResetRequestView,
   TempPasswordIssued,
 } from '@school/shared';
@@ -29,6 +30,7 @@ import { CurrentAuth, CurrentTenantId } from '../auth/auth.decorators.js';
 import type { SchoolAdminActor } from '../auth/school-admin.js';
 import { SchoolMembershipAdmin } from '../auth/school-membership-admin.service.js';
 import { SchoolPasswordAdmin } from '../auth/school-password-admin.service.js';
+import { usersListQuery, type UsersListQuery } from './users-list-query.js';
 import { UsersService } from './users.service.js';
 
 const uuidParam = new ZodValidationPipe(z.uuid());
@@ -60,8 +62,11 @@ export class UsersController {
 
   @RequirePermission('users.read')
   @Get()
-  list(@CurrentTenantId() tenantId: string): Promise<SchoolMember[]> {
-    return this.users.list(tenantId);
+  list(
+    @CurrentTenantId() tenantId: string,
+    @Query(new ZodValidationPipe(usersListQuery)) query: UsersListQuery,
+  ): Promise<SchoolMembersPage> {
+    return this.users.list(tenantId, query);
   }
 
   /** AUTH-002. الكلمة المؤقتة في الرد مرة واحدة (حساب جديد فقط). */

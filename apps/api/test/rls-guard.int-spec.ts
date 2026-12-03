@@ -7,6 +7,7 @@ import {
 } from './support/isolation-tables.js';
 import {
   AUTH_ONLY_TABLES,
+  findMissingBranchColumns,
   findTenantTableViolations,
   findUnlistedGlobalTables,
   findUnlistedSecurityDefinerFunctions,
@@ -19,6 +20,11 @@ import {
  * إن فشل بعد ترحيل جديد: طبّق النمط على الجدول (app_enable_tenant_isolation)، أو أضفه إلى
  * GLOBAL_TABLES بقرار صريح مكتوب في خطة الخطوة. انظر docs/codebase-map.md.
  */
+/** مخالفات نمط العزل دون قاعدة branch_id (لها اختبارات مستقلة أدناه)، كي تبقى توقعات الجداول التجريبية دقيقة. */
+async function findIsolationViolations(client: Client): Promise<string[]> {
+  return (await findTenantTableViolations(client)).filter((v) => !v.includes('branch_id'));
+}
+
 describe('حارس RLS على schema public', () => {
   // الجداول التجريبية موجودة أثناء الفحص كي يُرى أن النمط نفسه يجتاز الحارس.
   beforeAll(createIsolationTables);
@@ -293,7 +299,7 @@ describe('حارس RLS على schema public', () => {
     it('جدول بـ tenant_id دون RLS', async () => {
       const violations = await inRolledBackOwnerTx(
         'CREATE TABLE test_guard_bad (id uuid PRIMARY KEY, tenant_id uuid)',
-        findTenantTableViolations,
+        findIsolationViolations,
       );
       expect(violations).toEqual(
         expect.arrayContaining([
@@ -309,7 +315,7 @@ describe('حارس RLS على schema public', () => {
       it('سياسة FOR SELECT USING (true)', async () => {
         const violations = await inRolledBackOwnerTx(
           `CREATE POLICY open_door ON ${ISOLATION_ITEMS} FOR SELECT USING (true)`,
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toContain(
           `${ISOLATION_ITEMS}: سياسة open_door PERMISSIVE لا تطابق النمط: ليست FOR ALL، USING true، WITH CHECK (لا شيء)`,
@@ -320,7 +326,7 @@ describe('حارس RLS على schema public', () => {
         const violations = await inRolledBackOwnerTx(
           `CREATE POLICY half_open ON ${ISOLATION_ITEMS} FOR ALL TO PUBLIC
              USING (tenant_id = app_current_tenant_id()) WITH CHECK (true)`,
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toEqual([
           `${ISOLATION_ITEMS}: سياسة half_open PERMISSIVE لا تطابق النمط: WITH CHECK true`,
@@ -332,7 +338,7 @@ describe('حارس RLS على schema public', () => {
           `CREATE POLICY app_only ON ${ISOLATION_ITEMS} FOR ALL TO school_app
              USING (tenant_id = app_current_tenant_id())
              WITH CHECK (tenant_id = app_current_tenant_id())`,
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toEqual([
           `${ISOLATION_ITEMS}: سياسة app_only PERMISSIVE لا تطابق النمط: ليست TO PUBLIC`,
@@ -342,7 +348,7 @@ describe('حارس RLS على schema public', () => {
       it('سياسة RESTRICTIVE مسموحة لأنها تضيّق فقط', async () => {
         const violations = await inRolledBackOwnerTx(
           `CREATE POLICY narrow ON ${ISOLATION_ITEMS} AS RESTRICTIVE FOR SELECT USING (label <> 'hidden')`,
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toEqual([]);
       });
@@ -364,7 +370,7 @@ describe('حارس RLS على schema public', () => {
           childTable(
             `CONSTRAINT test_guard_child_item_fk FOREIGN KEY (item_id) REFERENCES ${ISOLATION_ITEMS} (id)`,
           ),
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toEqual([
           `test_guard_child: المفتاح الأجنبي test_guard_child_item_fk إلى ${ISOLATION_ITEMS} ليس مركباً بـ (tenant_id, ...) في الطرفين`,
@@ -377,7 +383,7 @@ describe('حارس RLS على schema public', () => {
             `CONSTRAINT test_guard_child_item_fk FOREIGN KEY (item_id, tenant_id)
                REFERENCES ${ISOLATION_ITEMS} (tenant_id, id)`,
           ),
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toHaveLength(1);
       });
@@ -387,7 +393,7 @@ describe('حارس RLS على schema public', () => {
           childTable(
             `FOREIGN KEY (tenant_id, item_id) REFERENCES ${ISOLATION_ITEMS} (tenant_id, id)`,
           ),
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toEqual([]);
       });
@@ -418,7 +424,7 @@ describe('حارس RLS على schema public', () => {
       it('يقبل UNIQUE (tenant_id, label)', async () => {
         const violations = await inRolledBackOwnerTx(
           `ALTER TABLE ${ISOLATION_ITEMS} ADD CONSTRAINT test_guard_label_key UNIQUE (tenant_id, label)`,
-          findTenantTableViolations,
+          findIsolationViolations,
         );
         expect(violations).toEqual([]);
       });
@@ -438,6 +444,96 @@ describe('حارس RLS على schema public', () => {
       expect(found.globals).toContain('test_guard_global');
       expect(found.views).toContain('test_guard_view');
       expect(found.definers).toContain('test_guard_definer()');
+    });
+
+    describe('DEC-020: كل جدول تشغيلي يحمل branch_id NOT NULL بمفتاح مركب إلى branches', () => {
+      const branchTable = (branchColumn: string, fk: string): string => `
+        CREATE TABLE test_guard_branch (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenant_id uuid NOT NULL REFERENCES tenants (id),
+          ${branchColumn}
+          UNIQUE (tenant_id, id)${fk}
+        );
+        SELECT app_enable_tenant_isolation('test_guard_branch');`;
+      const GOOD_FK = ', FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, id)';
+
+      it('يقبل branch_id uuid NOT NULL بمفتاح مركب (tenant_id, branch_id) → branches', async () => {
+        const violations = await inRolledBackOwnerTx(
+          branchTable('branch_id uuid NOT NULL,', GOOD_FK),
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([]);
+      });
+
+      it('يفشل عند غياب branch_id', async () => {
+        const violations = await inRolledBackOwnerTx(
+          branchTable('', ''),
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual([
+          'test_guard_branch: لا عمود branch_id (DEC-020)',
+          'test_guard_branch: لا مفتاح أجنبي مركب (tenant_id, branch_id) → branches (tenant_id, id)',
+        ]);
+      });
+
+      it('يفشل إذا كان branch_id يقبل NULL', async () => {
+        const violations = await inRolledBackOwnerTx(
+          branchTable('branch_id uuid,', GOOD_FK),
+          findTenantTableViolations,
+        );
+        expect(violations).toEqual(['test_guard_branch: branch_id يقبل NULL']);
+      });
+
+      it('يفشل إذا كان المفتاح غير مركب: (branch_id) → (id)', async () => {
+        const violations = await inRolledBackOwnerTx(
+          branchTable(
+            'branch_id uuid NOT NULL,',
+            ', FOREIGN KEY (branch_id) REFERENCES branches (id)',
+          ),
+          findMissingBranchColumns,
+        );
+        expect(violations).toEqual([
+          'test_guard_branch: لا مفتاح أجنبي مركب (tenant_id, branch_id) → branches (tenant_id, id)',
+        ]);
+      });
+
+      it('يفشل إذا كان المفتاح المركب بترتيب معكوس (branch_id, tenant_id)', async () => {
+        const violations = await inRolledBackOwnerTx(
+          branchTable(
+            'branch_id uuid NOT NULL,',
+            ', FOREIGN KEY (branch_id, tenant_id) REFERENCES branches (id, tenant_id)',
+          ),
+          findMissingBranchColumns,
+        );
+        expect(violations).toEqual([
+          'test_guard_branch: لا مفتاح أجنبي مركب (tenant_id, branch_id) → branches (tenant_id, id)',
+        ]);
+      });
+
+      it('يفشل إذا كان branch_id ليس uuid', async () => {
+        const violations = await inRolledBackOwnerTx(
+          branchTable('branch_id text NOT NULL,', ''),
+          findMissingBranchColumns,
+        );
+        expect(violations).toEqual([
+          'test_guard_branch: branch_id ليس uuid',
+          'test_guard_branch: لا مفتاح أجنبي مركب (tenant_id, branch_id) → branches (tenant_id, id)',
+        ]);
+      });
+
+      it('الجداول المعفاة محددة بأسباب، وكلها موجودة فعلاً', async () => {
+        const { BRANCH_EXEMPT_TABLES } = await import('./support/rls-guard.js');
+        const existing = await asApp(async (client) => {
+          const { rows } = await client.query<{ relname: string }>(
+            `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'`,
+          );
+          return rows.map((row) => row.relname);
+        });
+        for (const [table, reason] of Object.entries(BRANCH_EXEMPT_TABLES)) {
+          expect(existing).toContain(table);
+          expect(reason.length).toBeGreaterThan(5);
+        }
+      });
     });
 
     it('app_enable_tenant_isolation ترفض جدولاً ينقصه النمط', async () => {

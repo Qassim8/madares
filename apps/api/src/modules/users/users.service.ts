@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { SchoolMember, SchoolMemberRole } from '@school/shared';
+import type { SchoolMember, SchoolMemberRole, SchoolMembersPage } from '@school/shared';
 import { TenantDatabase } from '../../database/tenant-database.js';
 import { SchoolMembersDirectory } from '../auth/school-members.directory.js';
+import { pageMembers, type UsersListQuery } from './users-list-query.js';
 
 /**
  * قائمة أعضاء المدرسة المختارة: الاسم والبريد والحالة من دليل AuthModule (school_auth، أعضاء هذه
@@ -14,7 +15,13 @@ export class UsersService {
     @Inject(TenantDatabase) private readonly tenantDb: TenantDatabase,
   ) {}
 
-  async list(tenantId: string): Promise<SchoolMember[]> {
+  async list(tenantId: string, query: UsersListQuery): Promise<SchoolMembersPage> {
+    const { items, total } = pageMembers(await this.listAll(tenantId), query);
+    return { items, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  /** كل أعضاء المدرسة بأدوارهم (التصفية والترقيم في list). */
+  async listAll(tenantId: string): Promise<SchoolMember[]> {
     const members = await this.directory.list(tenantId);
     const assignments = await this.tenantDb.withTenant(tenantId, (trx) =>
       trx

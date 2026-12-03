@@ -62,6 +62,42 @@ export interface RolesTable {
   updated_at: Generated<Date>;
 }
 
+export type BranchStatus = 'active' | 'archived';
+
+/**
+ * الفرع (04، DEC-020): لكل مدرسة فرع رئيسي واحد مخفي يُنشأ عند التهيئة. school_app يقرأ ويضيف
+ * الرئيسي فقط (سياسة RESTRICTIVE)، ولا يعدّل ولا يحذف. لا يظهر في أي واجهة قبل 1.2.
+ */
+export interface BranchesTable {
+  id: Generated<string>;
+  tenant_id: string;
+  name: string;
+  is_main: Generated<boolean>;
+  status: Generated<BranchStatus>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+/** أيام دوام المدرسة (04): صف واحد لكل مدرسة. غيابه = الافتراضي في الخدمة. */
+export interface SchoolWorkSettingsTable {
+  id: Generated<string>;
+  tenant_id: string;
+  work_days: number[];
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+/** عطلات المدرسة وإجازاتها (04). التاريخان نصان بصيغة YYYY-MM-DD. */
+export interface SchoolHolidaysTable {
+  id: Generated<string>;
+  tenant_id: string;
+  name: string;
+  starts_on: ColumnType<string, string, string>;
+  ends_on: ColumnType<string, string, string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export type ScopeTypeColumn = 'tenant';
 
 /** ربط عضوية بدور ونطاق (02b). school_app يقرأ فقط؛ الكاتب الوحيد school_auth (AuthModule). */
@@ -86,6 +122,9 @@ export interface Database {
   audit_logs: AuditLogsTable;
   roles: RolesTable;
   membership_roles: MembershipRolesTable;
+  branches: BranchesTable;
+  school_work_settings: SchoolWorkSettingsTable;
+  school_holidays: SchoolHolidaysTable;
 }
 
 /** Kysely الخام لدور school_app. داخلي لـ DatabaseModule، لا يُحقن في وحدات الأعمال. */

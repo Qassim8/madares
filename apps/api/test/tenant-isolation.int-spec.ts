@@ -31,7 +31,8 @@ async function insertItem(
   label: string,
 ): Promise<string> {
   const result = await sql<{ id: string }>`
-    insert into ${items} (tenant_id, label) values (${tenantId}, ${label}) returning id
+    insert into ${items} (tenant_id, branch_id, label)
+    values (${tenantId}, (select id from branches where is_main), ${label}) returning id
   `.execute(trx);
   const row = result.rows[0];
   if (!row) throw new Error('لم يُرجع الإدراج صفاً');
@@ -242,9 +243,8 @@ describe('عزل المدارس في قاعدة البيانات (دور school_
     it('يربط سجلاً في A بسجل في A', async () => {
       await expect(
         tenantDb.withTenant(tenants.a.id, (trx) =>
-          sql`insert into ${children} (tenant_id, item_id) values (${tenants.a.id}, ${itemA})`.execute(
-            trx,
-          ),
+          sql`insert into ${children} (tenant_id, branch_id, item_id)
+          values (${tenants.a.id}, (select id from branches where is_main), ${itemA})`.execute(trx),
         ),
       ).resolves.toBeDefined();
     });
@@ -252,9 +252,8 @@ describe('عزل المدارس في قاعدة البيانات (دور school_
     it('لا يمكن ربط سجل في A بسجل في B', async () => {
       await expect(
         tenantDb.withTenant(tenants.a.id, (trx) =>
-          sql`insert into ${children} (tenant_id, item_id) values (${tenants.a.id}, ${itemB})`.execute(
-            trx,
-          ),
+          sql`insert into ${children} (tenant_id, branch_id, item_id)
+          values (${tenants.a.id}, (select id from branches where is_main), ${itemB})`.execute(trx),
         ),
       ).rejects.toMatchObject({ code: FOREIGN_KEY_VIOLATION });
     });

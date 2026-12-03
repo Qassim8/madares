@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createQueryClient } from '../../app/query-client';
@@ -75,5 +75,52 @@ describe('resetSession: لا تبقى بيانات مدرسة أو مستخدم 
     act(() => reset?.(makeMe({ selectedSchoolId: 's2' })));
     expect(await screen.findByText(/^s2\|/)).toBeInTheDocument();
     // الـ query القديمة لم تعد في الـ cache.
+  });
+
+  it('يمسح الـ mutations (متغيراتها قد تحمل كلمات مرور) من الـ cache', async () => {
+    const client = createQueryClient();
+    client.setQueryData(ME_KEY, makeMe());
+    const mutation = client.getMutationCache().build(client, {
+      mutationFn: (vars: { password: string }) => Promise.resolve(vars.password),
+    });
+    await mutation.execute({ password: 'S3cret!pass' });
+    expect(client.getMutationCache().getAll()).toHaveLength(1);
+
+    resetSession(client, null);
+    expect(client.getMutationCache().getAll()).toHaveLength(0);
+  });
+
+  it('لا تنقطع الـ mutation التي استدعت المسح: onSuccess وonSettled ينتهيان، والحالة نجاح', async () => {
+    mockApi({});
+    const events: string[] = [];
+    function Probe() {
+      const client = useQueryClient();
+      const login = useMutation({
+        mutationFn: (vars: { password: string }) => Promise.resolve(vars.password.length),
+        onSuccess: () => {
+          resetSession(client, makeMe({ selectedSchoolId: 's2' }));
+          events.push('hook-success');
+        },
+        onSettled: () => events.push('hook-settled'),
+      });
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            login.mutate(
+              { password: 'S3cret!pass' },
+              { onSuccess: () => events.push('call-success') },
+            )
+          }
+        >
+          {login.isSuccess ? 'تم' : 'دخول'}
+        </button>
+      );
+    }
+    const { client } = renderApp(<Probe />);
+    act(() => screen.getByRole('button', { name: 'دخول' }).click());
+    expect(await screen.findByRole('button', { name: 'تم' })).toBeInTheDocument();
+    expect(events).toEqual(['hook-success', 'hook-settled', 'call-success']);
+    expect(client.getQueryData(ME_KEY)).toMatchObject({ selectedSchoolId: 's2' });
   });
 });

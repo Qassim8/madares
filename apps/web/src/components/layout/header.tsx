@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Building2, GitBranch } from 'lucide-react';
+import { ArrowLeftRight, Building2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { t } from '../../i18n/t';
@@ -40,15 +40,6 @@ export function Header({ variant, menuButton }: HeaderProps) {
             {school?.name}
           </span>
           <SchoolSwitcher />
-          {/* مكان محجوز لمحدد الفرع (الخطوة 04): معطّل الآن، دون منطق. */}
-          <span
-            aria-disabled="true"
-            title={t('layout.header.branchSoon')}
-            className="hidden items-center gap-1.5 rounded-control border border-dashed border-border px-2.5 py-1 text-xs text-muted sm:flex"
-          >
-            <GitBranch className="size-3.5" aria-hidden="true" />
-            {t('layout.header.allBranches')}
-          </span>
         </>
       )}
 

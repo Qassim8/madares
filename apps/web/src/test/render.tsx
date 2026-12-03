@@ -5,6 +5,7 @@ import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { vi } from 'vitest';
 import { createQueryClient } from '../app/query-client';
+import { MeContext } from '../lib/auth/hooks';
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -32,6 +33,12 @@ export interface RecordedCall {
   method: string;
   path: string;
   init: RequestInit | undefined;
+}
+
+/** جسم JSON المرسل في أول طلب بهذه الطريقة (للتحقق مما أُرسل فعلاً). */
+export function sentBody(calls: RecordedCall[], method: string): unknown {
+  const body = calls.find((c) => c.method === method)?.init?.body;
+  return typeof body === 'string' ? JSON.parse(body) : undefined;
 }
 
 type Handler = (call: RecordedCall) => Response | Promise<Response>;
@@ -78,4 +85,15 @@ export function renderApp(
     </QueryClientProvider>,
   );
   return { client, ...result };
+}
+
+/** يعرض صفحة محمية: MeContext كما يضعه RequireSession (useRequiredMe). */
+export function renderWithMe(
+  ui: ReactElement,
+  options: { me?: AuthMeResponse; route?: string; client?: QueryClient } = {},
+) {
+  return renderApp(
+    <MeContext.Provider value={options.me ?? makeMe()}>{ui}</MeContext.Provider>,
+    options,
+  );
 }

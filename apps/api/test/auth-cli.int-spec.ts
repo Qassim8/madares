@@ -105,6 +105,17 @@ describe('أوامر التهيئة الأولى (CLI)', () => {
       return rows.map((r) => r.system_key);
     });
     expect(systemRoles).toEqual(DEFAULT_ROLES.map((r) => r.systemKey).sort());
+    // 04 (DEC-020): وفرعها الرئيسي المخفي، باسم المدرسة.
+    const branches = await asApp(async (c) => {
+      await c.query('BEGIN');
+      await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [me.schools[0]?.id]);
+      const { rows } = await c.query<{ name: string; is_main: boolean }>(
+        'SELECT name, is_main FROM branches',
+      );
+      await c.query('ROLLBACK');
+      return rows;
+    });
+    expect(branches).toEqual([{ name: 'مدرسة الأمر', is_main: true }]);
     expect((await auditEventsFor(me.user.id)).map((e) => e.event)).toEqual([
       'school_owner_created',
       'login_succeeded',

@@ -51,6 +51,21 @@ export const PERMISSIVE_POLICY_ALLOWLIST: readonly string[] = [
  */
 export const UNIQUE_WITHOUT_TENANT_ALLOWLIST: readonly string[] = [];
 
+/**
+ * جداول تابعة لمدرسة معفاة من إلزام branch_id (DEC-020، البند 7.7 في المرجع)، بصيغة 'table: السبب'.
+ * كل جدول تشغيلي جديد يحمل `branch_id uuid NOT NULL` ومفتاحاً مركباً (tenant_id, branch_id) → branches،
+ * فيُفعَّل تعدد الفروع في 1.2 دون ترحيل بيانات تشغيلية. أي إضافة هنا بقرار صريح في خطة خطوتها.
+ */
+export const BRANCH_EXEMPT_TABLES: Readonly<Record<string, string>> = {
+  branches: 'جدول الفروع نفسه',
+  school_memberships: 'هوية: العضوية على مستوى المدرسة (النطاق في membership_roles)',
+  roles: 'صلاحيات: الأدوار على مستوى المدرسة',
+  membership_roles: 'صلاحيات: إسناد الأدوار، ونطاق branch يُفعَّل في 1.2',
+  audit_logs: 'تدقيق على مستوى المدرسة',
+  school_work_settings: 'إعدادات المدرسة (ORG-010): الفرع الرئيسي يرثها، والتجاوز لكل فرع في 1.2',
+  school_holidays: 'عطلات المدرسة (ORG-010): الفرع الرئيسي يرثها، والتجاوز لكل فرع في 1.2',
+};
+
 /** التعبير القياسي لسياسة العزل كما يعيده pg_get_expr. */
 export const ISOLATION_EXPRESSION = '(tenant_id = app_current_tenant_id())';
 
@@ -81,6 +96,7 @@ interface TenantTableRow {
  * - tenant_id NOT NULL ومفتاح أجنبي إلى tenants، وUNIQUE (tenant_id, id).
  * - كل سياسة PERMISSIVE تطابق النمط تماماً (findLoosePolicies).
  * - كل مفتاح أجنبي إلى جدول تابع آخر مركب يربط tenant_id بـ tenant_id (findCrossTenantForeignKeys).
+ * - كل جدول خارج BRANCH_EXEMPT_TABLES يحمل branch_id NOT NULL بمفتاح مركب (findMissingBranchColumns).
  * - لا UNIQUE دون tenant_id عدا المفتاح الأساسي (id) (findUniqueWithoutTenant).
  */
 export async function findTenantTableViolations(client: Client): Promise<string[]> {
@@ -130,10 +146,63 @@ export async function findTenantTableViolations(client: Client): Promise<string[
 
   return [
     ...base,
+    ...(await findMissingBranchColumns(client)),
     ...(await findLoosePolicies(client)),
     ...(await findCrossTenantForeignKeys(client)),
     ...(await findUniqueWithoutTenant(client)),
   ];
+}
+
+/**
+ * DEC-020: كل جدول تابع لمدرسة (خارج BRANCH_EXEMPT_TABLES) يحمل `branch_id uuid NOT NULL` ومفتاحاً
+ * أجنبياً مركباً (tenant_id, branch_id) → branches (tenant_id, id) بهذا الترتيب بالضبط.
+ */
+export async function findMissingBranchColumns(client: Client): Promise<string[]> {
+  const exempt = Object.keys(BRANCH_EXEMPT_TABLES);
+  const { rows } = await client.query<{
+    table_name: string;
+    col_type: string | null;
+    col_not_null: boolean | null;
+    has_composite_fk: boolean;
+  }>(
+    `
+    ${TENANT_TABLES_CTE}
+    SELECT t.relname AS table_name,
+           (SELECT format_type(a.atttypid, a.atttypmod) FROM pg_attribute a
+            WHERE a.attrelid = t.oid AND a.attname = 'branch_id' AND NOT a.attisdropped) AS col_type,
+           (SELECT a.attnotnull FROM pg_attribute a
+            WHERE a.attrelid = t.oid AND a.attname = 'branch_id' AND NOT a.attisdropped) AS col_not_null,
+           EXISTS (
+             SELECT 1 FROM pg_constraint k
+             WHERE k.conrelid = t.oid AND k.contype = 'f'
+               AND k.confrelid = 'public.branches'::regclass
+               AND (SELECT array_agg(x.attname::text ORDER BY u.ord)
+                    FROM unnest(k.conkey) WITH ORDINALITY AS u(n, ord)
+                    JOIN pg_attribute x ON x.attrelid = t.oid AND x.attnum = u.n)
+                   = ARRAY['tenant_id', 'branch_id']
+               AND (SELECT array_agg(x.attname::text ORDER BY u.ord)
+                    FROM unnest(k.confkey) WITH ORDINALITY AS u(n, ord)
+                    JOIN pg_attribute x ON x.attrelid = k.confrelid AND x.attnum = u.n)
+                   = ARRAY['tenant_id', 'id']
+           ) AS has_composite_fk
+    FROM tenant_tables t
+    WHERE NOT (t.relname = ANY ($1::text[]))
+    ORDER BY t.relname
+  `,
+    [exempt],
+  );
+  return rows.flatMap((row) => {
+    const problems: string[] = [];
+    if (row.col_type === null) problems.push('لا عمود branch_id (DEC-020)');
+    else {
+      if (row.col_type !== 'uuid') problems.push('branch_id ليس uuid');
+      if (!row.col_not_null) problems.push('branch_id يقبل NULL');
+    }
+    if (!row.has_composite_fk) {
+      problems.push('لا مفتاح أجنبي مركب (tenant_id, branch_id) → branches (tenant_id, id)');
+    }
+    return problems.map((problem) => `${row.table_name}: ${problem}`);
+  });
 }
 
 /**

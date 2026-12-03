@@ -64,11 +64,11 @@ describe('lostGuardedPermissions', () => {
 });
 
 /**
- * السلوك المطلوب حين يُضاف نطاق غير tenant (الخطوة 04). معلّق الآن لأن الكتالوج والقاعدة لا
+ * السلوك المطلوب حين يُضاف نطاق غير tenant (الإصدار 1.2، DEC-020). معلّق الآن لأن الكتالوج والقاعدة لا
  * يقبلان إلا tenant، والمقارنة الحالية على الأسماء فقط. عند إضافة النطاق: أزل skip، ووسّع
  * الأنواع، واجعل canManageTarget وmissingPermissions تقارنان (الصلاحية + النطاق).
  */
-describe('منع التصعيد مع النطاقات (الخطوة 04)', () => {
+describe('منع التصعيد مع النطاقات (الإصدار 1.2، DEC-020)', () => {
   const BRANCH_X = '00000000-0000-4000-8000-00000000000a';
   const BRANCH_Y = '00000000-0000-4000-8000-00000000000b';
   const scoped = (grants: Array<[PermissionKey, string | null]>): EffectivePermissions => {
@@ -82,7 +82,7 @@ describe('منع التصعيد مع النطاقات (الخطوة 04)', () => 
     return { isOwner: false, grants: map };
   };
 
-  it.skip('الخطوة 04: مدير الفرع X لا يدير مستخدماً صلاحياته في الفرع Y', () => {
+  it.skip('الإصدار 1.2: مدير الفرع X لا يدير مستخدماً صلاحياته في الفرع Y', () => {
     const actor = scoped([
       ['users.manage', BRANCH_X],
       ['users.read', BRANCH_X],
@@ -91,7 +91,7 @@ describe('منع التصعيد مع النطاقات (الخطوة 04)', () => 
     expect(canManageTarget(actor, target, 'subset')).toBe(false);
   });
 
-  it.skip('الخطوة 04: نطاق المدرسة يحتوي نطاق الفرع، والعكس لا', () => {
+  it.skip('الإصدار 1.2: نطاق المدرسة يحتوي نطاق الفرع، والعكس لا', () => {
     const schoolWide = scoped([
       ['users.manage', null],
       ['users.read', null],
@@ -110,8 +110,8 @@ describe('منع التصعيد مع النطاقات (الخطوة 04)', () => 
     ).toBe(false);
   });
 
-  it.skip('الخطوة 04: لا يمنح أحد صلاحية بنطاق لا يغطيه نطاقه (missingPermissions بالنطاق)', () => {
-    // الواجهة الحالية تأخذ أسماء فقط؛ في الخطوة 04 تأخذ (الصلاحية + النطاق) المطلوب منحه.
+  it.skip('الإصدار 1.2: لا يمنح أحد صلاحية بنطاق لا يغطيه نطاقه (missingPermissions بالنطاق)', () => {
+    // الواجهة الحالية تأخذ أسماء فقط؛ في 1.2 تأخذ (الصلاحية + النطاق) المطلوب منحه.
     const actor = scoped([['users.read', BRANCH_X]]);
     expect(missingPermissions(actor, ['users.read'])).toEqual(['users.read']);
   });

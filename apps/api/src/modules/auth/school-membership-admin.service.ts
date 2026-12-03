@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { CreateSchoolUserResponse, MembershipStatus, PermissionKey } from '@school/shared';
+import {
+  isHiddenSystemRole,
+  type CreateSchoolUserResponse,
+  type MembershipStatus,
+  type PermissionKey,
+} from '@school/shared';
 import {
   lastPermissionHolder,
   memberAlreadyExists,
@@ -9,6 +14,7 @@ import {
   permissionDenied,
   permissionEscalation,
   pgErrorCode,
+  roleNotAssignable,
   roleNotFound,
   selfActionForbidden,
 } from '../access/access-errors.js';
@@ -90,6 +96,7 @@ export class SchoolMembershipAdmin {
         await enterSchoolScope(trx, actor.tenantId);
         const actorPerms = await this.actorPermissions(trx, actor);
         const roles = await this.loadRoles(trx, roleIds);
+        this.assertAssignable(roles);
         this.assertCanGrant(actorPerms, roles);
 
         if (existing && (await findMembershipInTenant(trx, actor.tenantId, userId))) {
@@ -142,7 +149,10 @@ export class SchoolMembershipAdmin {
       const added = next.filter((id) => !current.includes(id));
       const removed = current.filter((id) => !next.includes(id));
       // كل دور يُمنح أو يُسحب يجب أن يملك المنفذ صلاحياته كلها.
-      this.assertCanGrant(before, await this.loadRoles(trx, [...added, ...removed]));
+      const loaded = await this.loadRoles(trx, [...added, ...removed]);
+      // السحب مسموح دائماً (تنظيف)، أما الإسناد فلا يشمل المخفي.
+      this.assertAssignable(loaded.filter((role) => added.includes(role.id)));
+      this.assertCanGrant(before, loaded);
 
       await deleteMembershipRoles(trx, target.membershipId, removed);
       await insertMembershipRoles(trx, {
@@ -235,6 +245,11 @@ export class SchoolMembershipAdmin {
     const roles = await findRoles(trx, roleIds);
     if (roles.length !== new Set(roleIds).size) throw roleNotFound();
     return roles;
+  }
+
+  /** الأدوار المخفية في الإصدار 1 لا تُسند (400). */
+  private assertAssignable(roles: readonly RoleRow[]): void {
+    if (roles.some((role) => isHiddenSystemRole(role.systemKey))) throw roleNotAssignable();
   }
 
   private assertCanGrant(actorPerms: EffectivePermissions, roles: readonly RoleRow[]): void {

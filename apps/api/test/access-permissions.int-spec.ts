@@ -40,6 +40,9 @@ describe('الصلاحيات: فحص على الخادم في كل طلب', () =
     'roles.read': (client) => client.get('/api/roles'),
     'roles.manage': (client) =>
       client.post('/api/roles', { name: `دور ${uniqueEmail('r')}`, permissions: [] }),
+    'settings.read': (client) => client.get('/api/school'),
+    'settings.manage': (client) =>
+      client.put('/api/school/work-days', { workDays: [7, 1, 2, 3, 4] }),
   };
 
   for (const [permission, probe] of Object.entries(PROBES) as Array<

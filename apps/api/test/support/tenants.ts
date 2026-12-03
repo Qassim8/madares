@@ -6,7 +6,7 @@ import {
   PlatformTenantsService,
   type CreateTenantInput,
 } from '../../src/platform/platform-tenants.service.js';
-import { testDatabaseUrls } from './db.js';
+import { asApp, testDatabaseUrls } from './db.js';
 
 export interface TenantPair {
   a: Tenant;
@@ -31,9 +31,29 @@ export async function withPlatformTenants<T>(
   }
 }
 
-/** ينشئ مدرسة اصطناعية بمسار المنصة. */
-export function createTestTenant(overrides: Partial<CreateTenantInput> = {}): Promise<Tenant> {
-  return withPlatformTenants((service) =>
+/**
+ * الفرع الرئيسي المخفي (04، DEC-020) كما يهيّئه SchoolProvisioningService: كل مدرسة اختبار تملكه،
+ * فيعمل أي اختبار تشغيلي قادم بلا خطوة إضافية. آمن للتكرار.
+ */
+export async function ensureTestMainBranch(tenantId: string): Promise<void> {
+  await asApp(async (client) => {
+    await client.query('BEGIN');
+    try {
+      await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]);
+      await client.query('SELECT app_ensure_main_branch()');
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    }
+  });
+}
+
+/** ينشئ مدرسة اصطناعية بمسار المنصة، مع فرعها الرئيسي. */
+export async function createTestTenant(
+  overrides: Partial<CreateTenantInput> = {},
+): Promise<Tenant> {
+  const tenant = await withPlatformTenants((service) =>
     service.createTenant({
       name: 'مدرسة اختبار',
       slug: uniqueSlug('test'),
@@ -41,6 +61,8 @@ export function createTestTenant(overrides: Partial<CreateTenantInput> = {}): Pr
       ...overrides,
     }),
   );
+  await ensureTestMainBranch(tenant.id);
+  return tenant;
 }
 
 /**
@@ -48,7 +70,7 @@ export function createTestTenant(overrides: Partial<CreateTenantInput> = {}): Pr
  * كل جدول جديد يُختبر بأن سياق A لا يقرأ ولا يكتب ولا يحذف سجلات B.
  */
 export async function createTenantPair(): Promise<TenantPair> {
-  return withPlatformTenants(async (service) => ({
+  const pair = await withPlatformTenants(async (service) => ({
     a: await service.createTenant({
       name: 'مدرسة أ',
       slug: uniqueSlug('school-a'),
@@ -60,4 +82,7 @@ export async function createTenantPair(): Promise<TenantPair> {
       defaultTimezone: 'Africa/Cairo',
     }),
   }));
+  await ensureTestMainBranch(pair.a.id);
+  await ensureTestMainBranch(pair.b.id);
+  return pair;
 }

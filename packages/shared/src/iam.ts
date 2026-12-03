@@ -22,6 +22,37 @@ export interface SchoolMember {
   roles: SchoolMemberRole[];
 }
 
+/** GET /api/users: صفحة من أعضاء المدرسة (ترقيم من الخادم، DataTable). */
+export interface SchoolMembersPage {
+  items: SchoolMember[];
+  /** عدد المطابقين قبل الترقيم. */
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * أيام الدوام بترقيم ISO: 1 الاثنين ... 7 الأحد. الافتراضي الأحد إلى الخميس (7 و1 و2 و3 و4).
+ * الإعدادات على مستوى المدرسة، والفرع الرئيسي المخفي يرثها (DEC-020، ORG-010).
+ */
+export const DEFAULT_WORK_DAYS: readonly number[] = [1, 2, 3, 4, 7];
+
+/** GET /api/school: الاسم والمنطقة الزمنية (قراءة فقط؛ التعديل عبر إدارة المنصة) وأيام الدوام. */
+export interface SchoolSettings {
+  name: string;
+  defaultTimezone: string;
+  /** مرتبة تصاعدياً بلا تكرار. */
+  workDays: number[];
+}
+
+/** عطلة أو إجازة: التاريخان شاملان بصيغة YYYY-MM-DD. */
+export interface SchoolHoliday {
+  id: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+}
+
 /** POST /api/users (AUTH-002). */
 export interface CreateSchoolUserResponse {
   userId: string;

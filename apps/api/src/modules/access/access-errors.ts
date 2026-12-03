@@ -139,3 +139,11 @@ export function pgErrorCode(error: unknown): string | undefined {
   const { code } = error;
   return typeof code === 'string' ? code : undefined;
 }
+
+export function roleNotAssignable(): AppException {
+  return new AppException(
+    HttpStatus.BAD_REQUEST,
+    ERROR_CODES.ROLE_NOT_ASSIGNABLE,
+    'This role is not available for assignment',
+  );
+}

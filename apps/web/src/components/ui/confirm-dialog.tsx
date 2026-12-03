@@ -15,6 +15,8 @@ export interface ConfirmDialogProps {
   /** السبب إلزامي (الإلغاء المالي والتعطيل): لا يُؤكَّد دونه. */
   requireReason?: boolean;
   loading?: boolean;
+  /** رسالة خطأ جاهزة (مترجمة) من فشل التنفيذ: تبقى النافذة مفتوحة لإعادة المحاولة. */
+  error?: string | undefined;
   onConfirm: (reason: string | undefined) => void;
 }
 
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   destructive = false,
   requireReason = false,
   loading = false,
+  error,
   onConfirm,
 }: ConfirmDialogProps) {
   const [reason, setReason] = useState('');
@@ -79,6 +82,11 @@ export function ConfirmDialog({
                   />
                 )}
               </FormField>
+            )}
+            {error && (
+              <p role="alert" className="rounded-control bg-danger-soft p-3 text-sm text-danger">
+                {error}
+              </p>
             )}
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild>

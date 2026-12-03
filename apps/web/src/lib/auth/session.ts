@@ -38,6 +38,10 @@ export function useMe() {
  * لا نستعمل queryClient.clear() حرفياً: يحذف query الـ /me نفسها، فتبقى المكونات المشتركة فيها
  * (useMe) مرتبطة بنسخة محذوفة ولا ترى /me الجديد (اختبار session.test يثبت ذلك). لذلك تُلغى
  * الطلبات الجارية (حتى لا يعود رد مدرسة سابقة)، وتُحذف كل الـ queries عدا /me، ثم تُكتب قيمتها.
+ *
+ * وتُمسح الـ mutations أيضاً: متغيراتها قد تحمل كلمات مرور (الدخول، تغيير كلمة المرور) أو كلمات
+ * مؤقتة، ولا يجوز أن تبقى في الذاكرة. الـ mutation الجارية التي استدعت المسح (الدخول، اختيار المدرسة)
+ * لا تنقطع: المراقب يحتفظ بها، ويكتمل onSuccess/onSettled (اختبار session.test).
  */
 export function resetSession(queryClient: QueryClient, me: AuthMeResponse | null): void {
   void queryClient.cancelQueries();
@@ -45,16 +49,17 @@ export function resetSession(queryClient: QueryClient, me: AuthMeResponse | null
   for (const query of cache.getAll()) {
     if (query.queryHash !== hashKey(ME_KEY)) cache.remove(query);
   }
+  queryClient.getMutationCache().clear();
   queryClient.setQueryData(ME_KEY, me);
 }
 
-/** لتحديث /me فقط (مثل تغيير كلمة المرور) دون مسح بقية الـ cache. */
+/** نفس resetSession (يمسح كل شيء عدا /me ثم يضع قيمته): عند تغيير كلمة المرور وما يشبهه. */
 export function useSessionReset() {
   const queryClient = useQueryClient();
   return (me: AuthMeResponse | null) => resetSession(queryClient, me);
 }
 
-/** فحص الصلاحية للإخفاء فقط. الخادم هو صاحب القرار. بالاسم دون النطاقات (الخطوة 04 تضيفها). */
+/** فحص الصلاحية للإخفاء فقط. الخادم هو صاحب القرار. بالاسم دون النطاقات (تُضاف مع نطاق الفرع في 1.2، DEC-020). */
 export function can(
   me: AuthMeResponse | null | undefined,
   permission: string | undefined,

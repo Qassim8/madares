@@ -8,12 +8,20 @@ export const layout = {
   nav: {
     home: 'الرئيسية',
     platformHome: 'لوحة المنصة',
+    settings: 'الإعدادات',
+    users: 'المستخدمون',
+    roles: 'الأدوار',
+    resetRequests: 'طلبات إعادة التعيين',
+    school: 'المدرسة',
+    openRequests: 'طلب مفتوح',
+  },
+  forbidden: {
+    title: 'لا تملك صلاحية عرض هذه الصفحة',
+    description: 'اطلب من مسؤول المدرسة منحك الصلاحية المناسبة.',
   },
   header: {
     school: 'المدرسة',
     switchSchool: 'تبديل المدرسة',
-    allBranches: 'كل الفروع',
-    branchSoon: 'محدد الفرع (يُفعَّل لاحقاً)',
     userMenu: 'قائمة المستخدم',
     changePassword: 'تغيير كلمة المرور',
     logout: 'تسجيل الخروج',
