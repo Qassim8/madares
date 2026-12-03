@@ -1,11 +1,12 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { Menu, PanelRightClose, PanelRightOpen, X } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { PLATFORM_NAV, SCHOOL_NAV, visibleNavItems, type NavItem } from '../../config/nav';
 import { t } from '../../i18n/t';
 import { useRequiredMe } from '../../lib/auth/hooks';
 import { cn } from '../../lib/utils';
+import { useResetRequests } from '../../features/resets/use-reset-requests';
 import { Button } from '../ui/button';
 import { Header } from './header';
 
@@ -36,26 +37,47 @@ function NavList({
   collapsed: boolean;
   onNavigate?: () => void;
 }) {
+  const resetRequests = useResetRequests();
+  const counts: Record<NonNullable<NavItem['badge']>, number> = {
+    resetRequests: resetRequests.data?.length ?? 0,
+  };
   return (
     <nav aria-label={t('layout.sidebar')} className="flex flex-col gap-1 p-3">
-      {items.map((item) => (
-        <NavLink
-          key={item.id}
-          to={item.to}
-          end={item.end ?? false}
-          onClick={onNavigate}
-          title={collapsed ? t(item.labelKey) : undefined}
-          className={({ isActive }) =>
-            cn(
-              'flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium',
-              isActive ? 'bg-primary-soft text-primary' : 'text-text hover:bg-background',
-              collapsed && 'justify-center px-0',
-            )
-          }
-        >
-          <item.icon className="size-5 shrink-0" aria-hidden="true" />
-          <span className={cn(collapsed && 'sr-only')}>{t(item.labelKey)}</span>
-        </NavLink>
+      {items.map((item, index) => (
+        <Fragment key={item.id}>
+          {item.section && items[index - 1]?.section !== item.section && (
+            <p
+              className={cn(
+                'px-3 pb-1 pt-3 text-xs font-semibold text-muted',
+                collapsed && 'sr-only',
+              )}
+            >
+              {t('layout.nav.settings')}
+            </p>
+          )}
+          <NavLink
+            to={item.to}
+            end={item.end ?? false}
+            onClick={onNavigate}
+            title={collapsed ? t(item.labelKey) : undefined}
+            className={({ isActive }) =>
+              cn(
+                'flex h-10 items-center gap-3 rounded-control px-3 text-sm font-medium',
+                isActive ? 'bg-primary-soft text-primary' : 'text-text hover:bg-background',
+                collapsed && 'justify-center px-0',
+              )
+            }
+          >
+            <item.icon className="size-5 shrink-0" aria-hidden="true" />
+            <span className={cn('flex-1', collapsed && 'sr-only')}>{t(item.labelKey)}</span>
+            {item.badge && counts[item.badge] > 0 && (
+              <span className="min-w-5 rounded-full bg-primary px-1.5 text-center text-xs font-semibold text-primary-foreground">
+                {counts[item.badge]}
+                <span className="sr-only"> {t('layout.nav.openRequests')}</span>
+              </span>
+            )}
+          </NavLink>
+        </Fragment>
       ))}
     </nav>
   );

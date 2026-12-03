@@ -1,4 +1,12 @@
-import { Building2, Home, type LucideIcon } from 'lucide-react';
+import {
+  Building2,
+  Home,
+  KeyRound,
+  School,
+  ShieldCheck,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import type { AuthMeResponse } from '@school/shared';
 import type { MessageKey } from '../i18n/t';
 import { can } from '../lib/auth/session';
@@ -12,6 +20,10 @@ export interface NavItem {
   permission?: string;
   /** يطابق المسار بالتمام (للرئيسية). */
   end?: boolean;
+  /** عنوان قسم يسبق أول عنصر منه في القائمة. */
+  section?: 'settings';
+  /** عدّاد بجانب العنصر (طلبات إعادة التعيين المفتوحة). */
+  badge?: 'resetRequests';
 }
 
 /**
@@ -21,6 +33,39 @@ export interface NavItem {
  */
 export const SCHOOL_NAV: readonly NavItem[] = [
   { id: 'home', labelKey: 'layout.nav.home', icon: Home, to: '/', end: true },
+  {
+    id: 'settings-users',
+    labelKey: 'layout.nav.users',
+    icon: Users,
+    to: '/settings/users',
+    permission: 'users.read',
+    section: 'settings',
+  },
+  {
+    id: 'settings-roles',
+    labelKey: 'layout.nav.roles',
+    icon: ShieldCheck,
+    to: '/settings/roles',
+    permission: 'roles.read',
+    section: 'settings',
+  },
+  {
+    id: 'settings-reset-requests',
+    labelKey: 'layout.nav.resetRequests',
+    icon: KeyRound,
+    to: '/settings/reset-requests',
+    permission: 'users.reset_password',
+    section: 'settings',
+    badge: 'resetRequests',
+  },
+  {
+    id: 'settings-school',
+    labelKey: 'layout.nav.school',
+    icon: School,
+    to: '/settings/school',
+    permission: 'settings.read',
+    section: 'settings',
+  },
 ];
 
 /** قائمة المنصة (الخطوة 04p تضيف عناصرها). */

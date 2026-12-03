@@ -5,9 +5,10 @@ import { Skeleton } from '../components/ui/skeleton';
 import { t } from '../i18n/t';
 import { MeContext, useRequiredMe, useSelectSchool } from '../lib/auth/hooks';
 import { loginUrl } from '../lib/auth/return-to';
-import { useMe } from '../lib/auth/session';
+import { can, useMe } from '../lib/auth/session';
 import { errorMessage } from '../lib/errors';
 import { NoSchoolPage } from '../pages/no-school-page';
+import { ForbiddenPage } from '../pages/forbidden-page';
 import { NotFoundPage } from '../pages/not-found-page';
 
 export function FullPageLoading() {
@@ -94,4 +95,13 @@ export function RequireSchool() {
 export function RequirePlatformAdmin() {
   const me = useRequiredMe();
   return me.user.isPlatformAdmin ? <Outlet /> : <NotFoundPage />;
+}
+
+/**
+ * يحجب الصفحة عمن لا يملك الصلاحية (رابط مباشر). للتسهيل فقط: كل طلب API يفحصه الخادم على أي حال.
+ * بالاسم دون نطاق (مثل can).
+ */
+export function RequireCan({ permission }: { permission: string }) {
+  const me = useRequiredMe();
+  return can(me, permission) ? <Outlet /> : <ForbiddenPage />;
 }

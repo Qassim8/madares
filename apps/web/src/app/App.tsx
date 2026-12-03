@@ -1,5 +1,9 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../components/layout/app-shell';
+import { ResetRequestsPage } from '../features/resets/reset-requests-page';
+import { RolesPage } from '../features/roles/roles-page';
+import { SchoolSettingsPage } from '../features/school/school-page';
+import { UsersPage } from '../features/users/users-page';
 import { ChangePasswordPage } from '../pages/change-password-page';
 import { ForgotPasswordPage } from '../pages/forgot-password-page';
 import { HomePage } from '../pages/home-page';
@@ -10,7 +14,13 @@ import { SelectSchoolPage } from '../pages/select-school-page';
 import { StatusPage } from '../pages/StatusPage';
 import { AuthErrorBridge } from './auth-error-bridge';
 import { ErrorBoundary } from './error-boundary';
-import { RequirePlatformAdmin, RequireSchool, RequireSession, SessionBoot } from './guards';
+import {
+  RequireCan,
+  RequirePlatformAdmin,
+  RequireSchool,
+  RequireSession,
+  SessionBoot,
+} from './guards';
 
 /**
  * المسارات. لإضافة شاشة في خطوة قادمة: أضف <Route> داخل مجموعة RequireSchool (مدرسة)
@@ -31,6 +41,18 @@ export function AppRoutes() {
             <Route element={<RequireSchool />}>
               <Route element={<AppShell variant="school" />}>
                 <Route index element={<HomePage />} />
+                <Route element={<RequireCan permission="users.read" />}>
+                  <Route path="/settings/users" element={<UsersPage />} />
+                </Route>
+                <Route element={<RequireCan permission="roles.read" />}>
+                  <Route path="/settings/roles" element={<RolesPage />} />
+                </Route>
+                <Route element={<RequireCan permission="users.reset_password" />}>
+                  <Route path="/settings/reset-requests" element={<ResetRequestsPage />} />
+                </Route>
+                <Route element={<RequireCan permission="settings.read" />}>
+                  <Route path="/settings/school" element={<SchoolSettingsPage />} />
+                </Route>
               </Route>
             </Route>
             <Route element={<RequirePlatformAdmin />}>

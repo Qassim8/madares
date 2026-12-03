@@ -141,9 +141,9 @@ describe('الهيكل العام', () => {
       'page',
     );
     expect(within(screen.getByRole('banner')).getByText('مدرسة الأمل')).toBeInTheDocument();
-    // مدرسة واحدة: لا محدد مدارس. مكان الفرع محجوز ومعطّل.
+    // مدرسة واحدة: لا محدد مدارس، ولا أي مكان للفروع (DEC-020: مؤجلة إلى 1.2).
     expect(screen.queryByRole('button', { name: 'تبديل المدرسة' })).toBeNull();
-    expect(screen.getByText('كل الفروع')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByText(/فرع|الفروع/)).toBeNull();
   });
 
   it('طي القائمة يُحفظ، وفشل localStorage لا يكسر الواجهة', async () => {
@@ -217,6 +217,7 @@ describe('الهيكل العام', () => {
       client
         .getQueryCache()
         .getAll()
+        .filter((q) => q.state.data !== undefined)
         .map((q) => q.queryKey),
     ).toEqual([['me']]);
   });
